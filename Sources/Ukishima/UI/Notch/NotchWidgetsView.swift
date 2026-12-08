@@ -108,7 +108,7 @@ final class UkishimaClosureMenuItem: NSMenuItem {
 
     required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    @objc private func run() { handler() }
+    @objc private func run() { MainActor.assumeIsolated { handler() } }
 }
 
 struct UkishimaWidgetWebView: NSViewRepresentable {
