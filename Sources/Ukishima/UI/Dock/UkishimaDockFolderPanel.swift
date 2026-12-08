@@ -7,9 +7,13 @@ import SwiftUI
 /// A panel that can take key focus without bringing Ukishima to the front,
 /// so Escape closes it.
 final class UkishimaDockFolderWindow: NSPanel {
+    /// Escape closes the widget popup instead of the folder.
+    var closesPopup = false
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
-    override func cancelOperation(_ sender: Any?) { UkishimaDockFolderPanel.shared.close() }
+    override func cancelOperation(_ sender: Any?) {
+        if closesPopup { UkishimaDockPopup.shared.close() } else { UkishimaDockFolderPanel.shared.close() }
+    }
 }
 
 /// What the open folder shows; the panel reads it while it fades in and out.

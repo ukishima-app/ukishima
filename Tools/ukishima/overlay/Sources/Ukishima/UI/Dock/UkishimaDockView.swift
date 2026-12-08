@@ -157,6 +157,7 @@ struct UkishimaDockView: View {
         // An app dropped anywhere else on the dock stays in it.
         .dropDestination(for: URL.self) { urls, _ in settings.pin(appsAt: urls) }
         .environment(\.dockIcon, icon)
+        .environment(\.dockEdge, edge)
         .fixedSize()
         .onGeometryChange(for: CGSize.self) { $0.size } action: { onSize($0) }
         .environment(\.colorScheme, .dark)
@@ -841,12 +842,18 @@ private struct UkishimaDockAgenda: View {
     let width: UkishimaDockWidth
     @ObservedObject private var calendar = NotchCalendarService.shared
     @Environment(\.dockIcon) private var icon
+    @Environment(\.dockEdge) private var edge
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             let now = context.date
-            let upcoming = NotchCalendarSupport.isEnabled()
-                ? calendar.events.filter { $0.end > now && !$0.allDay } : []
+            let today = NotchCalendarSupport.isEnabled()
+                ? UkishimaDockAgendaList.groups(calendar.events, now: now)
+                    .first { Calendar.current.isDate($0.day, inSameDayAs: now) }?.events ?? []
+                : []
+            // Timed events first; all-day ones when nothing else is left today.
+            let timed = today.filter { !$0.allDay }
+            let upcoming = timed.isEmpty ? today : timed
             let next = upcoming.first
             DockTile(vertical: vertical, width: DockWidgetWidths.value("agenda", width, icon: icon),
                      verticalHeight: DockWidgetWidths.verticalHeight("agenda")) {
@@ -862,6 +869,7 @@ private struct UkishimaDockAgenda: View {
                             small(next.map { Self.until($0.start, now: now) } ?? "frei")
                         } else {
                             let shown = width == .wide && icon >= 56 ? Array(upcoming.prefix(2)) : Array(upcoming.prefix(1))
+                            let more = today.count - shown.count
                             VStack(alignment: .leading, spacing: 2) {
                                 if shown.isEmpty {
                                     title("Keine Termine mehr")
@@ -870,21 +878,36 @@ private struct UkishimaDockAgenda: View {
                                         VStack(alignment: .leading, spacing: 0) {
                                             title(event.title.isEmpty ? "Ohne Titel" : event.title)
                                             if shown.count == 1 || icon >= 72 {
-                                                small(Self.until(event.start, now: now) + " · " + DockFormat.time.string(from: event.start))
+                                                small(event.allDay ? "Ganztägig"
+                                                      : Self.until(event.start, now: now) + " · " + DockFormat.time.string(from: event.start))
                                             }
                                         }
                                     }
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            if more > 0 {
+                                Text("+\(more)")
+                                    .font(.system(size: max(11, icon * 0.2), weight: .semibold))
+                                    .padding(.horizontal, 7)
+                                    .frame(height: max(20, icon * 0.36))
+                                    .background(Capsule().fill(Color.white.opacity(0.14)))
+                                    .accessibilityLabel("\(more) weitere heute")
+                            }
                         }
                     }
                     .padding(.horizontal, 12)
                 }
             }
             .lineLimit(1)
-            .help(next.map { "\($0.title), \(DockFormat.time.string(from: $0.start))" } ?? "Keine Termine mehr")
+            .contentShape(Rectangle())
+            .onTapGesture {
+                UkishimaDockPopup.shared.toggle("agenda", edge: edge) { UkishimaDockAgendaList() }
+            }
+            .help("Alle Termine anzeigen")
             .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Zeigt alle Termine der nächsten Tage")
         }
     }
 
