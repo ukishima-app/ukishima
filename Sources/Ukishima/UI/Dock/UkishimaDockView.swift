@@ -77,32 +77,81 @@ struct UkishimaDockView: View {
     let edge: UkishimaDockEdge
     let onSize: (CGSize) -> Void
     @ObservedObject private var apps = UkishimaDockApps.shared
+    @ObservedObject private var settings = UkishimaDockSettings.shared
+    @ObservedObject private var store = UkishimaWidgetStore.shared
 
     private var vertical: Bool { edge.isVertical }
+    private var icon: CGFloat { settings.size.icon }
 
     var body: some View {
         stack {
             ForEach(apps.pinned) { app in UkishimaDockAppButton(app: app, edge: edge) }
-            divider
-            UkishimaDockClock(vertical: vertical).dockSlot(edge: edge)
-            UkishimaDockAgenda(vertical: vertical).dockSlot(edge: edge)
-            UkishimaDockMusic(vertical: vertical).dockSlot(edge: edge)
-            if NotchTimerSupport.isEnabled() {
-                UkishimaDockTimer(vertical: vertical).dockSlot(edge: edge)
+            if !visibleWidgets.isEmpty {
+                divider
+                ForEach(visibleWidgets, id: \.self) { id in
+                    widget(id)
+                        .contextMenu { widgetMenu(id) }
+                        .dockSlot(edge: edge)
+                }
             }
             divider
             if !apps.others.isEmpty { UkishimaDockRunningFolder(apps: apps.others).dockSlot(edge: edge) }
             UkishimaDockDownloads().dockSlot(edge: edge)
             UkishimaDockTrash().dockSlot(edge: edge)
         }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color.black))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.white.opacity(0.1)))
+        .padding(icon * 0.15)
+        .background(RoundedRectangle(cornerRadius: icon * 0.45, style: .continuous).fill(Color.black))
+        .overlay(RoundedRectangle(cornerRadius: icon * 0.45, style: .continuous).strokeBorder(Color.white.opacity(0.1)))
+        .environment(\.dockIcon, icon)
         .fixedSize()
         .onGeometryChange(for: CGSize.self) { $0.size } action: { onSize($0) }
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Ukishima-Dock")
+    }
+
+    /// Widgets that can show: the timer only while the timer is on, a web
+    /// widget only while it is installed.
+    private var visibleWidgets: [String] {
+        settings.widgets.filter { id in
+            if id == "timer" { return NotchTimerSupport.isEnabled() }
+            if id.hasPrefix("web.") { return store.widgets.contains { "web.\($0.id)" == id } }
+            return true
+        }
+    }
+
+    @ViewBuilder private func widget(_ id: String) -> some View {
+        let width = settings.width(of: id)
+        switch id {
+        case "clock": UkishimaDockClock(vertical: vertical, width: width)
+        case "agenda": UkishimaDockAgenda(vertical: vertical, width: width)
+        case "music": UkishimaDockMusic(vertical: vertical, width: width)
+        case "timer": UkishimaDockTimer(vertical: vertical, width: width)
+        default:
+            if let web = store.widgets.first(where: { "web.\($0.id)" == id }) {
+                UkishimaDockWebWidget(widget: web, vertical: vertical, width: width)
+            }
+        }
+    }
+
+    @ViewBuilder private func widgetMenu(_ id: String) -> some View {
+        if !vertical {
+            Menu("Breite") {
+                ForEach(UkishimaDockWidth.allCases) { width in
+                    Button {
+                        settings.setWidth(width, of: id)
+                    } label: {
+                        if settings.width(of: id) == width { Label(width.title, systemImage: "checkmark") } else { Text(width.title) }
+                    }
+                }
+            }
+        }
+        Button(vertical ? "Nach oben" : "Nach links") { settings.move(id, by: -1) }
+            .disabled(settings.widgets.first == id)
+        Button(vertical ? "Nach unten" : "Nach rechts") { settings.move(id, by: 1) }
+            .disabled(settings.widgets.last == id)
+        Divider()
+        Button("Aus dem Dock entfernen") { settings.toggleWidget(id) }
     }
 
     @ViewBuilder private func stack<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -115,9 +164,19 @@ struct UkishimaDockView: View {
 
     private var divider: some View {
         Rectangle().fill(Color.white.opacity(0.22))
-            .frame(width: vertical ? 40 : 1, height: vertical ? 1 : 44)
-            .padding(vertical ? .vertical : .bottom, vertical ? 0 : 8)
+            .frame(width: vertical ? icon * 0.7 : 1, height: vertical ? 1 : icon * 0.75)
+            .padding(vertical ? .vertical : .bottom, vertical ? 0 : 8 + icon * 0.125)
             .accessibilityHidden(true)
+    }
+}
+
+private struct DockIconKey: EnvironmentKey { static let defaultValue: CGFloat = 56 }
+
+extension EnvironmentValues {
+    /// Size of an app icon in the dock; widgets scale with it.
+    var dockIcon: CGFloat {
+        get { self[DockIconKey.self] }
+        set { self[DockIconKey.self] = newValue }
     }
 }
 
@@ -145,8 +204,6 @@ extension View {
 }
 
 private enum DockMetrics {
-    static let icon: CGFloat = 52
-    static let radius: CGFloat = 13
     static let tile = Color.white.opacity(0.08)
     static let secondary = Color.white.opacity(0.7)
     static let accentOnBlack = Color(red: 0.91, green: 0.341, blue: 0.29)
@@ -167,13 +224,14 @@ private struct DockPressStyle: ButtonStyle {
 private struct UkishimaDockAppButton: View {
     let app: UkishimaDockApp
     let edge: UkishimaDockEdge
+    @Environment(\.dockIcon) private var icon
     @State private var targeted = false
 
     var body: some View {
         Button { UkishimaDockApps.shared.open(app) } label: {
             Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path))
                 .resizable()
-                .frame(width: DockMetrics.icon, height: DockMetrics.icon)
+                .frame(width: icon, height: icon)
                 .scaleEffect(targeted ? 1.08 : 1)
         }
         .buttonStyle(DockPressStyle())
@@ -198,6 +256,7 @@ private struct UkishimaDockAppButton: View {
 
 private struct UkishimaDockRunningFolder: View {
     let apps: [UkishimaDockApp]
+    @Environment(\.dockIcon) private var icon
 
     var body: some View {
         Menu {
@@ -211,13 +270,14 @@ private struct UkishimaDockRunningFolder: View {
                 }
             }
         } label: {
-            LazyVGrid(columns: [GridItem(.fixed(18), spacing: 4), GridItem(.fixed(18), spacing: 4)], spacing: 4) {
+            let mini = (icon - 20) / 2
+            LazyVGrid(columns: [GridItem(.fixed(mini), spacing: 4), GridItem(.fixed(mini), spacing: 4)], spacing: 4) {
                 ForEach(apps.prefix(4)) { app in
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path)).resizable().frame(width: 18, height: 18)
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path)).resizable().frame(width: mini, height: mini)
                 }
             }
-            .frame(width: DockMetrics.icon, height: DockMetrics.icon)
-            .background(RoundedRectangle(cornerRadius: DockMetrics.radius, style: .continuous).fill(DockMetrics.tile))
+            .frame(width: icon, height: icon)
+            .background(RoundedRectangle(cornerRadius: icon * 0.25, style: .continuous).fill(DockMetrics.tile))
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
@@ -234,7 +294,7 @@ private struct UkishimaDockDownloads: View {
             if let url = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first {
                 NSWorkspace.shared.open(url)
             }
-        } label: { symbolTile("arrow.down.circle") }
+        } label: { SymbolTile(symbol: "arrow.down.circle") }
         .buttonStyle(DockPressStyle())
         .help("Downloads")
         .accessibilityLabel("Downloads")
@@ -247,7 +307,7 @@ private struct UkishimaDockTrash: View {
     var body: some View {
         Button {
             NSWorkspace.shared.open(URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".Trash"))
-        } label: { symbolTile("trash").scaleEffect(targeted ? 1.08 : 1) }
+        } label: { SymbolTile(symbol: "trash").scaleEffect(targeted ? 1.08 : 1) }
         .buttonStyle(DockPressStyle())
         .help("Papierkorb")
         .accessibilityLabel("Papierkorb")
@@ -258,98 +318,159 @@ private struct UkishimaDockTrash: View {
     }
 }
 
-private func symbolTile(_ symbol: String) -> some View {
-    Image(systemName: symbol)
-        .font(.system(size: 22, weight: .medium))
-        .foregroundStyle(.white)
-        .frame(width: DockMetrics.icon, height: DockMetrics.icon)
-        .background(RoundedRectangle(cornerRadius: DockMetrics.radius, style: .continuous).fill(DockMetrics.tile))
+private struct SymbolTile: View {
+    let symbol: String
+    @Environment(\.dockIcon) private var icon
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: icon * 0.4, weight: .medium))
+            .foregroundStyle(.white)
+            .frame(width: icon, height: icon)
+            .background(RoundedRectangle(cornerRadius: icon * 0.25, style: .continuous).fill(DockMetrics.tile))
+    }
 }
 
 // MARK: - Widgets
 
+/// Widths at the medium size; other sizes scale them.
+private enum DockWidgetWidths {
+    static func value(_ kind: String, _ width: UkishimaDockWidth, icon: CGFloat) -> CGFloat {
+        let table: [String: [CGFloat]] = [
+            "clock": [80, 150, 210], "agenda": [150, 270, 360],
+            "music": [150, 290, 380], "timer": [110, 180, 240],
+        ]
+        let row = table[kind] ?? [100, 160, 220]
+        let index = UkishimaDockWidth.allCases.firstIndex(of: width) ?? 1
+        return (row[index] * icon / 56).rounded()
+    }
+}
+
+/// A widget's tile: as tall as an icon in a horizontal dock, as wide as
+/// an icon in a vertical one.
 private struct DockTile<Content: View>: View {
     let vertical: Bool
     let width: CGFloat
-    let height: CGFloat
+    /// Height in a vertical dock, as a multiple of the icon.
+    var verticalHeight: CGFloat = 1
     @ViewBuilder let content: Content
+    @Environment(\.dockIcon) private var icon
 
     var body: some View {
         content
-            .frame(width: vertical ? DockMetrics.icon : width, height: vertical ? height : DockMetrics.icon)
-            .background(RoundedRectangle(cornerRadius: DockMetrics.radius, style: .continuous).fill(DockMetrics.tile))
-            .clipShape(RoundedRectangle(cornerRadius: DockMetrics.radius, style: .continuous))
+            .frame(width: vertical ? icon : width, height: vertical ? icon * verticalHeight : icon)
+            .background(RoundedRectangle(cornerRadius: icon * 0.25, style: .continuous).fill(DockMetrics.tile))
+            .clipShape(RoundedRectangle(cornerRadius: icon * 0.25, style: .continuous))
     }
+}
+
+private enum DockFormat {
+    static let hour: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH"; return f }()
+    static let minute: DateFormatter = { let f = DateFormatter(); f.dateFormat = "mm"; return f }()
+    static let time: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm"; return f }()
 }
 
 private struct UkishimaDockClock: View {
     let vertical: Bool
+    let width: UkishimaDockWidth
+    @Environment(\.dockIcon) private var icon
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            let hour = context.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)))
-            let minute = context.date.formatted(.dateTime.minute(.twoDigits))
-            DockTile(vertical: vertical, width: 120, height: 60) {
-                Group {
-                    if vertical {
-                        VStack(spacing: 0) { Text(hour); Text(minute) }.font(.system(size: 19, weight: .semibold))
-                    } else {
-                        Text("\(hour):\(minute)").font(.system(size: 28, weight: .semibold))
+            let now = context.date
+            let time = DockFormat.time.string(from: now)
+            DockTile(vertical: vertical, width: DockWidgetWidths.value("clock", width, icon: icon), verticalHeight: 1.15) {
+                if vertical {
+                    VStack(spacing: 0) {
+                        Text(DockFormat.hour.string(from: now))
+                        Text(DockFormat.minute.string(from: now))
                     }
+                    .font(.system(size: icon * 0.34, weight: .semibold))
+                } else if width == .wide {
+                    VStack(spacing: 1) {
+                        Text(now.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
+                            .font(.system(size: max(11, icon * 0.2), weight: .medium))
+                            .foregroundStyle(DockMetrics.secondary)
+                        Text(time).font(.system(size: icon * 0.46, weight: .semibold))
+                    }
+                } else {
+                    Text(time).font(.system(size: icon * (width == .narrow ? 0.36 : 0.5), weight: .semibold))
                 }
-                .monospacedDigit()
             }
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(hour):\(minute) Uhr")
+            .accessibilityLabel("\(time) Uhr")
         }
     }
 }
 
 private struct UkishimaDockAgenda: View {
     let vertical: Bool
+    let width: UkishimaDockWidth
     @ObservedObject private var calendar = NotchCalendarService.shared
+    @Environment(\.dockIcon) private var icon
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             let now = context.date
-            let next = NotchCalendarSupport.isEnabled() ? calendar.events.first { $0.end > now && !$0.allDay } : nil
-            DockTile(vertical: vertical, width: 210, height: 76) {
+            let upcoming = NotchCalendarSupport.isEnabled()
+                ? calendar.events.filter { $0.end > now && !$0.allDay } : []
+            let next = upcoming.first
+            DockTile(vertical: vertical, width: DockWidgetWidths.value("agenda", width, icon: icon), verticalHeight: 1.45) {
                 if vertical {
                     VStack(spacing: 2) {
                         dateBlock(now)
-                        if let next { Text(Self.until(next.start, now: now)).font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(DockMetrics.secondary) }
+                        if let next { small(Self.until(next.start, now: now)) }
                     }
                 } else {
                     HStack(spacing: 12) {
-                        dateBlock(now).frame(width: 30)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(next.map { $0.title.isEmpty ? "Ohne Titel" : $0.title } ?? "Keine Termine mehr")
-                                .font(.system(size: 12, weight: .semibold))
-                            if let next {
-                                Text(Self.until(next.start, now: now) + " · "
-                                     + next.start.formatted(date: .omitted, time: .shortened))
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(DockMetrics.secondary)
+                        dateBlock(now).frame(width: icon * 0.55)
+                        if width == .narrow {
+                            small(next.map { Self.until($0.start, now: now) } ?? "frei")
+                        } else {
+                            let shown = width == .wide && icon >= 56 ? Array(upcoming.prefix(2)) : Array(upcoming.prefix(1))
+                            VStack(alignment: .leading, spacing: 2) {
+                                if shown.isEmpty {
+                                    title("Keine Termine mehr")
+                                } else {
+                                    ForEach(shown) { event in
+                                        VStack(alignment: .leading, spacing: 0) {
+                                            title(event.title.isEmpty ? "Ohne Titel" : event.title)
+                                            if shown.count == 1 || icon >= 72 {
+                                                small(Self.until(event.start, now: now) + " · " + DockFormat.time.string(from: event.start))
+                                            }
+                                        }
+                                    }
+                                }
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(.horizontal, 12)
                 }
             }
-            .help(next.map { "\($0.title), \($0.start.formatted(date: .omitted, time: .shortened))" } ?? "Keine Termine mehr")
+            .lineLimit(1)
+            .help(next.map { "\($0.title), \(DockFormat.time.string(from: $0.start))" } ?? "Keine Termine mehr")
             .accessibilityElement(children: .combine)
         }
+    }
+
+    private func title(_ text: String) -> some View {
+        Text(text).font(.system(size: max(12, icon * 0.22), weight: .semibold))
+    }
+
+    private func small(_ text: String) -> some View {
+        Text(text).font(.system(size: max(11, icon * 0.2), weight: .medium)).foregroundStyle(DockMetrics.secondary)
     }
 
     private func dateBlock(_ now: Date) -> some View {
         VStack(spacing: 0) {
             Text(now.formatted(.dateTime.weekday(.abbreviated)).prefix(2).uppercased())
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: max(11, icon * 0.2), weight: .semibold))
                 .foregroundStyle(DockMetrics.accentOnBlack)
-            Text(now.formatted(.dateTime.day())).font(.system(size: 22, weight: .semibold))
+            Text(now.formatted(.dateTime.day())).font(.system(size: icon * 0.4, weight: .semibold))
         }
     }
 
@@ -363,30 +484,42 @@ private struct UkishimaDockAgenda: View {
 
 private struct UkishimaDockMusic: View {
     let vertical: Bool
+    let width: UkishimaDockWidth
     @ObservedObject private var music = NotchMusicService.shared
+    @Environment(\.dockIcon) private var icon
 
     var body: some View {
         let playback = music.playback
-        DockTile(vertical: vertical, width: 230, height: DockMetrics.icon) {
+        let button = icon * 0.56
+        DockTile(vertical: vertical, width: DockWidgetWidths.value("music", width, icon: icon)) {
             if vertical {
-                ZStack {
-                    cover
-                    playButton(playback, size: 28)
-                }
+                ZStack { cover; playButton(playback, size: icon * 0.5) }
             } else {
                 HStack(spacing: 10) {
-                    cover.frame(width: 40, height: 40).clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(playback?.track.title ?? "Gerade läuft nichts").font(.system(size: 12, weight: .semibold))
-                        if let artist = playback?.track.artist {
-                            Text(artist).font(.system(size: 11, weight: .medium)).foregroundStyle(DockMetrics.secondary)
+                    cover.frame(width: icon * 0.72, height: icon * 0.72)
+                        .clipShape(RoundedRectangle(cornerRadius: icon * 0.16, style: .continuous))
+                    if width != .narrow {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(playback?.track.title ?? "Gerade läuft nichts")
+                                .font(.system(size: max(12, icon * 0.22), weight: .semibold))
+                            if let artist = playback?.track.artist, icon >= 56 || width == .wide {
+                                Text(artist).font(.system(size: max(11, icon * 0.2), weight: .medium))
+                                    .foregroundStyle(DockMetrics.secondary)
+                            }
+                            if width == .wide, let playback { progress(playback) }
                         }
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    playButton(playback, size: 32)
+                    if width == .wide {
+                        skipButton("backward.fill", .previous, label: "Zurück", size: button * 0.85)
+                    }
+                    playButton(playback, size: button)
+                    if width == .wide {
+                        skipButton("forward.fill", .next, label: "Weiter", size: button * 0.85)
+                    }
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, icon * 0.14)
             }
         }
         .help([playback?.track.title, playback?.track.artist].compactMap { $0 }.joined(separator: " · "))
@@ -398,8 +531,23 @@ private struct UkishimaDockMusic: View {
         } else {
             ZStack {
                 Color(red: 0.478, green: 0.137, blue: 0.094)
-                Image(systemName: "music.note").font(.system(size: 16, weight: .medium)).foregroundStyle(.white.opacity(0.7))
+                Image(systemName: "music.note").font(.system(size: icon * 0.3, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.7))
             }
+        }
+    }
+
+    private func progress(_ playback: NotchPlayback) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let running = playback.isPlaying ? context.date.timeIntervalSince(playback.sampledAt) * playback.rate : 0
+            let fraction = playback.duration > 0 ? min(1, max(0, (playback.elapsed + running) / playback.duration)) : 0
+            GeometryReader { proxy in
+                Capsule().fill(.white.opacity(0.25))
+                    .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: proxy.size.width * fraction) }
+            }
+            .frame(height: 3)
+            .padding(.top, 3)
+            .accessibilityHidden(true)
         }
     }
 
@@ -417,11 +565,26 @@ private struct UkishimaDockMusic: View {
         .help(playback?.isPlaying == true ? "Pause" : "Abspielen")
         .accessibilityLabel(playback?.isPlaying == true ? "Pause" : "Abspielen")
     }
+
+    private func skipButton(_ symbol: String, _ command: NotchPlaybackCommand, label: String, size: CGFloat) -> some View {
+        Button { music.send(command) } label: {
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.36, weight: .semibold))
+                .frame(width: size, height: size)
+                .background(Circle().fill(Color.white.opacity(0.14)))
+        }
+        .buttonStyle(DockPressStyle())
+        .disabled(!music.canPerform(command))
+        .help(label)
+        .accessibilityLabel(label)
+    }
 }
 
 private struct UkishimaDockTimer: View {
     let vertical: Bool
+    let width: UkishimaDockWidth
     @ObservedObject private var timer = NotchTimerService.shared
+    @Environment(\.dockIcon) private var icon
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
@@ -430,35 +593,35 @@ private struct UkishimaDockTimer: View {
             let minutes = Int(reading) / 60
             let seconds = Int(reading) % 60
             let text = session.hasSession ? String(format: "%d:%02d", minutes, seconds) : "25:00"
-            DockTile(vertical: vertical, width: 150, height: DockMetrics.icon) {
-                if vertical {
+            let color: Color = session.isRunning ? DockMetrics.accentOnBlack : .white
+            DockTile(vertical: vertical, width: DockWidgetWidths.value("timer", width, icon: icon)) {
+                if vertical || width == .narrow {
                     Button(action: action) {
-                        Text(session.hasSession ? "\(max(1, Int(ceil(reading / 60))))" : "25")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(session.isRunning ? DockMetrics.accentOnBlack : .white)
-                            .frame(width: 40, height: 40)
-                            .background(Circle().strokeBorder(session.isRunning ? DockMetrics.accentOnBlack : .white.opacity(0.3),
-                                                              lineWidth: 3))
+                        Text(vertical ? (session.hasSession ? "\(max(1, Int(ceil(reading / 60))))" : "25") : text)
+                            .font(.system(size: icon * (vertical ? 0.3 : 0.32), weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(color)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(DockPressStyle())
                 } else {
-                    HStack {
+                    HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(session.hasSession ? "Fokus" : "Fokus starten")
-                                .font(.system(size: 11, weight: .medium)).foregroundStyle(DockMetrics.secondary)
-                            Text(text).font(.system(size: 22, weight: .semibold)).monospacedDigit()
-                                .foregroundStyle(session.isRunning ? DockMetrics.accentOnBlack : .white)
+                                .font(.system(size: max(11, icon * 0.2), weight: .medium))
+                                .foregroundStyle(DockMetrics.secondary)
+                            Text(text).font(.system(size: icon * 0.4, weight: .semibold)).monospacedDigit()
+                                .foregroundStyle(color)
                         }
                         Spacer(minLength: 4)
-                        Button(action: action) {
-                            Image(systemName: session.isRunning ? "pause.fill" : "play.fill")
-                                .font(.system(size: 12, weight: .semibold))
-                                .frame(width: 32, height: 32)
-                                .background(Circle().fill(Color.white.opacity(0.14)))
+                        if width == .wide, session.hasSession {
+                            round("stop.fill", label: "Timer beenden") { timer.cancel() }
                         }
-                        .buttonStyle(DockPressStyle())
+                        round(session.isRunning ? "pause.fill" : "play.fill",
+                              label: session.isRunning ? "Anhalten" : "Starten", perform: action)
                     }
-                    .padding(.leading, 14).padding(.trailing, 8)
+                    .padding(.leading, icon * 0.25).padding(.trailing, icon * 0.14)
                 }
             }
             .help(session.hasSession ? "Fokus: \(text)" : "Fokus-Timer mit 25 Minuten starten")
@@ -467,8 +630,40 @@ private struct UkishimaDockTimer: View {
         }
     }
 
+    private func round(_ symbol: String, label: String, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Image(systemName: symbol)
+                .font(.system(size: icon * 0.2, weight: .semibold))
+                .frame(width: icon * 0.56, height: icon * 0.56)
+                .background(Circle().fill(Color.white.opacity(0.14)))
+        }
+        .buttonStyle(DockPressStyle())
+        .help(label)
+        .accessibilityLabel(label)
+    }
+
     private func action() {
         if timer.session.completed { timer.cancel() }
         if timer.session.hasSession { timer.pauseOrResume() } else { timer.start(mode: .pomodoro, minutes: 25) }
+    }
+}
+
+/// An installed web widget in the dock, at its manifest's shape.
+private struct UkishimaDockWebWidget: View {
+    let widget: UkishimaWidget
+    let vertical: Bool
+    let width: UkishimaDockWidth
+    @ObservedObject private var store = UkishimaWidgetStore.shared
+    @Environment(\.dockIcon) private var icon
+
+    var body: some View {
+        let factor: CGFloat = width == .narrow ? 0.8 : width == .wide ? 1.4 : 1
+        DockTile(vertical: vertical, width: (icon * widget.manifest.size.aspect * factor).rounded(),
+                 verticalHeight: 1 / max(0.5, widget.manifest.size.aspect)) {
+            UkishimaWidgetWebView(widget: widget)
+                .id("\(widget.id)|\(widget.manifest.version ?? "")|\(store.settingsRevision)")
+        }
+        .help(widget.manifest.name)
+        .accessibilityLabel(widget.manifest.name)
     }
 }

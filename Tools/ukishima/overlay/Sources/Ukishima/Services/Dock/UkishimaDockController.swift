@@ -18,6 +18,38 @@ enum UkishimaDockEdge: String, CaseIterable, Identifiable {
     var isVertical: Bool { self != .bottom }
 }
 
+enum UkishimaDockSize: String, CaseIterable, Identifiable {
+    case small, medium, large
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .small: return "Klein"
+        case .medium: return "Mittel"
+        case .large: return "Groß"
+        }
+    }
+    /// Height of an app icon, and of every widget in a horizontal dock.
+    var icon: CGFloat {
+        switch self {
+        case .small: return 44
+        case .medium: return 56
+        case .large: return 72
+        }
+    }
+}
+
+enum UkishimaDockWidth: String, CaseIterable, Identifiable {
+    case narrow, normal, wide
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .narrow: return "Schmal"
+        case .normal: return "Normal"
+        case .wide: return "Breit"
+        }
+    }
+}
+
 /// Dock preferences, kept apart from the app's own preferences.
 @MainActor
 final class UkishimaDockSettings: ObservableObject {
@@ -38,6 +70,20 @@ final class UkishimaDockSettings: ObservableObject {
     @Published var pinned: [String] {
         didSet { Self.defaults.set(pinned, forKey: "pinned") }
     }
+    @Published var size: UkishimaDockSize {
+        didSet { Self.defaults.set(size.rawValue, forKey: "size") }
+    }
+    /// Widgets in the order they show: clock, agenda, music, timer, or
+    /// "web.<id>" for an installed web widget.
+    @Published var widgets: [String] {
+        didSet { Self.defaults.set(widgets, forKey: "widgets") }
+    }
+    @Published var widths: [String: String] {
+        didSet { Self.defaults.set(widths, forKey: "widths") }
+    }
+    static let builtInWidgets: [(id: String, title: String)] = [
+        ("clock", "Uhr"), ("agenda", "Nächster Termin"), ("music", "Musik"), ("timer", "Fokus-Timer"),
+    ]
     /// The display the dock shows on; nil is the main display.
     @Published var screenNumber: Int? {
         didSet { Self.defaults.set(screenNumber, forKey: "screen"); UkishimaDockController.shared.apply() }
@@ -49,8 +95,28 @@ final class UkishimaDockSettings: ObservableObject {
         edge = UkishimaDockEdge(rawValue: d.string(forKey: "edge") ?? "") ?? .bottom
         autoHide = d.bool(forKey: "autoHide")
         pinned = d.stringArray(forKey: "pinned") ?? Self.defaultPinned
+        size = UkishimaDockSize(rawValue: d.string(forKey: "size") ?? "") ?? .medium
+        widgets = d.stringArray(forKey: "widgets") ?? Self.builtInWidgets.map(\.id)
+        widths = d.dictionary(forKey: "widths") as? [String: String] ?? [:]
         // Through the wrapper: a plain assignment here would already run didSet.
         _screenNumber = Published(initialValue: d.object(forKey: "screen") as? Int)
+    }
+
+    func width(of widget: String) -> UkishimaDockWidth {
+        UkishimaDockWidth(rawValue: widths[widget] ?? "") ?? .normal
+    }
+
+    func setWidth(_ width: UkishimaDockWidth, of widget: String) { widths[widget] = width.rawValue }
+
+    func toggleWidget(_ widget: String) {
+        if let index = widgets.firstIndex(of: widget) { widgets.remove(at: index) } else { widgets.append(widget) }
+    }
+
+    func move(_ widget: String, by offset: Int) {
+        guard let index = widgets.firstIndex(of: widget) else { return }
+        let target = min(max(0, index + offset), widgets.count - 1)
+        guard target != index else { return }
+        widgets.swapAt(index, target)
     }
 
     func togglePin(_ bundleID: String) {
@@ -260,6 +326,32 @@ final class UkishimaDockMenu: NSObject {
             menu.addItem(entry)
         }
         menu.addItem(.separator())
+        let sizes = NSMenuItem(title: "Größe", action: nil, keyEquivalent: "")
+        let sizeMenu = NSMenu()
+        for size in UkishimaDockSize.allCases {
+            let entry = NSMenuItem(title: size.title, action: #selector(chooseSize(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.representedObject = size.rawValue
+            entry.state = settings.size == size ? .on : .off
+            sizeMenu.addItem(entry)
+        }
+        sizes.submenu = sizeMenu
+        sizes.isEnabled = settings.enabled
+        menu.addItem(sizes)
+        let widgets = NSMenuItem(title: "Widgets", action: nil, keyEquivalent: "")
+        let widgetMenu = NSMenu()
+        let web = UkishimaWidgetStore.shared.widgets.map { ("web.\($0.id)", $0.manifest.name) }
+        for (id, title) in UkishimaDockSettings.builtInWidgets.map({ ($0.id, $0.title) }) + web {
+            let entry = NSMenuItem(title: title, action: #selector(toggleWidget(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.representedObject = id
+            entry.state = settings.widgets.contains(id) ? .on : .off
+            widgetMenu.addItem(entry)
+        }
+        widgets.submenu = widgetMenu
+        widgets.isEnabled = settings.enabled
+        menu.addItem(widgets)
+        menu.addItem(.separator())
         let screens = NSMenuItem(title: "Bildschirm", action: nil, keyEquivalent: "")
         let screenMenu = NSMenu()
         let chosen = settings.screenNumber
@@ -289,6 +381,14 @@ final class UkishimaDockMenu: NSObject {
 
     @objc private func toggleEnabled() { UkishimaDockSettings.shared.enabled.toggle() }
     @objc private func toggleAutoHide() { UkishimaDockSettings.shared.autoHide.toggle() }
+    @objc private func chooseSize(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let size = UkishimaDockSize(rawValue: raw) else { return }
+        UkishimaDockSettings.shared.size = size
+    }
+    @objc private func toggleWidget(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        UkishimaDockSettings.shared.toggleWidget(id)
+    }
     @objc private func chooseScreen(_ sender: NSMenuItem) {
         guard let number = sender.representedObject as? Int else { return }
         UkishimaDockSettings.shared.screenNumber = number == NSScreen.screens.first?.ukishimaNumber ? nil : number
