@@ -1812,6 +1812,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         ichibaItem.target = self
         menu.addItem(ichibaItem)
         menu.addItem(MainActor.assumeIsolated { UkishimaDockMenu.shared.menuItem() })
+        if let finder = MainActor.assumeIsolated({ UkishimaPermissionMenu.shared.finderItem() }) { menu.addItem(finder) }
 
         let aboutItem = NSMenuItem(title: strings.menuAbout, action: #selector(showAbout), keyEquivalent: "")
         aboutItem.target = self

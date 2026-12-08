@@ -241,7 +241,8 @@ def main():
         (r"(        let settingsItem = NSMenuItem\(title: strings\.menuSettings, action: #selector\(menuOpenSettings\), keyEquivalent: \",\"\)\n        settingsItem\.target = self\n        menu\.addItem\(settingsItem\)\n)",
          r'\1\n        let ichibaItem = NSMenuItem(title: "Ichiba", action: #selector(menuOpenIchiba), keyEquivalent: "")\n'
          r"        ichibaItem.target = self\n        menu.addItem(ichibaItem)\n"
-         r"        menu.addItem(MainActor.assumeIsolated { UkishimaDockMenu.shared.menuItem() })\n"),
+         r"        menu.addItem(MainActor.assumeIsolated { UkishimaDockMenu.shared.menuItem() })\n"
+         r"        if let finder = MainActor.assumeIsolated({ UkishimaPermissionMenu.shared.finderItem() }) { menu.addItem(finder) }\n"),
         (r"(        settings\.target = self\n        appMenu\.addItem\(settings\)\n)",
          r'\1        let ichiba = NSMenuItem(title: "Ichiba", action: #selector(menuOpenIchiba), keyEquivalent: "")\n'
          r"        ichiba.target = self\n        appMenu.addItem(ichiba)\n"),
