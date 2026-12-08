@@ -96,6 +96,7 @@ struct UkishimaDockView: View {
             }
             divider
             if !apps.others.isEmpty { UkishimaDockRunningFolder(apps: apps.others).dockSlot(edge: edge) }
+            UkishimaDockLauncherButton().dockSlot(edge: edge)
             UkishimaDockDownloads().dockSlot(edge: edge)
             UkishimaDockTrash().dockSlot(edge: edge)
         }
@@ -285,6 +286,15 @@ private struct UkishimaDockRunningFolder: View {
         .fixedSize()
         .help("Weitere laufende Apps: \(apps.count)")
         .accessibilityLabel("Weitere laufende Apps, \(apps.count)")
+    }
+}
+
+private struct UkishimaDockLauncherButton: View {
+    var body: some View {
+        Button { UkishimaLauncherController.shared.toggle() } label: { SymbolTile(symbol: "square.grid.3x3.fill") }
+            .buttonStyle(DockPressStyle())
+            .help("Launcher  ⌥ Leertaste")
+            .accessibilityLabel("Launcher")
     }
 }
 

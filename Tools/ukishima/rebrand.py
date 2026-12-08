@@ -233,7 +233,7 @@ def main():
     # The Ukishima dock starts with the app.
     patch(os.path.join(ui, "App", "AppDelegate.swift"), [
         (r"(        GlobalShortcut\.startObservingKeyboardLayout\(\)\n)",
-         r"\1        MainActor.assumeIsolated { UkishimaDockController.shared.start() }\n"),
+         r"\1        MainActor.assumeIsolated {\n            UkishimaDockController.shared.start()\n            UkishimaLauncherController.shared.start()\n        }\n"),
     ])
 
     # Ichiba, the widget market, from the menu bar menu and the app menu.
@@ -241,6 +241,7 @@ def main():
         (r"(        let settingsItem = NSMenuItem\(title: strings\.menuSettings, action: #selector\(menuOpenSettings\), keyEquivalent: \",\"\)\n        settingsItem\.target = self\n        menu\.addItem\(settingsItem\)\n)",
          r'\1\n        let ichibaItem = NSMenuItem(title: "Ichiba", action: #selector(menuOpenIchiba), keyEquivalent: "")\n'
          r"        ichibaItem.target = self\n        menu.addItem(ichibaItem)\n"
+         r"        menu.addItem(MainActor.assumeIsolated { UkishimaLauncherController.shared.menuItem() })\n"
          r"        menu.addItem(MainActor.assumeIsolated { UkishimaDockMenu.shared.menuItem() })\n"
          r"        if let finder = MainActor.assumeIsolated({ UkishimaPermissionMenu.shared.finderItem() }) { menu.addItem(finder) }\n"),
         (r"(        settings\.target = self\n        appMenu\.addItem\(settings\)\n)",

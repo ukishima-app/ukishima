@@ -93,7 +93,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // appearance and then repainted.
         AppAppearanceController.shared.apply()
         GlobalShortcut.startObservingKeyboardLayout()
-        MainActor.assumeIsolated { UkishimaDockController.shared.start() }
+        MainActor.assumeIsolated {
+            UkishimaDockController.shared.start()
+            UkishimaLauncherController.shared.start()
+        }
         // UNUserNotificationCenter aborts in a process without a bundle;
         // guard keeps ad-hoc runs of the bare binary alive for probing.
         if Bundle.main.bundleIdentifier != nil {
@@ -1811,6 +1814,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let ichibaItem = NSMenuItem(title: "Ichiba", action: #selector(menuOpenIchiba), keyEquivalent: "")
         ichibaItem.target = self
         menu.addItem(ichibaItem)
+        menu.addItem(MainActor.assumeIsolated { UkishimaLauncherController.shared.menuItem() })
         menu.addItem(MainActor.assumeIsolated { UkishimaDockMenu.shared.menuItem() })
         if let finder = MainActor.assumeIsolated({ UkishimaPermissionMenu.shared.finderItem() }) { menu.addItem(finder) }
 
