@@ -84,6 +84,17 @@ struct NotchWidgetsView: View {
 /// between launches except through host.storage.
 struct UkishimaWidgetWebView: NSViewRepresentable {
     let widget: UkishimaWidget
+    /// Scales the whole page; below 1 a widget fits a smaller place.
+    var zoom: CGFloat = 1
+
+    /// A widget never scrolls: what does not fit stays hidden, without a scroll bar.
+    private static let noScrolling = """
+        (function () {
+          var style = document.createElement('style');
+          style.textContent = 'html, body { overflow: hidden !important; }';
+          (document.head || document.documentElement).appendChild(style);
+        })();
+        """
 
     func makeCoordinator() -> Coordinator {
         Coordinator(widget: widget)
@@ -95,11 +106,14 @@ struct UkishimaWidgetWebView: NSViewRepresentable {
         let controller = WKUserContentController()
         controller.addUserScript(WKUserScript(source: UkishimaWidgetBridge.shim,
                                               injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        controller.addUserScript(WKUserScript(source: Self.noScrolling,
+                                              injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         controller.add(context.coordinator.bridge, name: UkishimaWidgetBridge.handlerName)
         configuration.userContentController = controller
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.setValue(false, forKey: "drawsBackground")
+        webView.pageZoom = zoom
         webView.navigationDelegate = context.coordinator
         context.coordinator.bridge.webView = webView
 
@@ -118,7 +132,9 @@ struct UkishimaWidgetWebView: NSViewRepresentable {
         return webView
     }
 
-    func updateNSView(_ nsView: WKWebView, context: Context) {}
+    func updateNSView(_ nsView: WKWebView, context: Context) {
+        if nsView.pageZoom != zoom { nsView.pageZoom = zoom }
+    }
 
     static func dismantleNSView(_ nsView: WKWebView, coordinator: Coordinator) {
         nsView.configuration.userContentController.removeScriptMessageHandler(forName: UkishimaWidgetBridge.handlerName)

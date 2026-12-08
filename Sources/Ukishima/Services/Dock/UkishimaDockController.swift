@@ -222,9 +222,10 @@ final class UkishimaDockController: NSObject {
             let number = screen.ukishimaNumber
             let placement = placements[number] ?? Placement(panel: makePanel())
             placements[number] = placement
-            placement.panel.contentView = NSHostingView(rootView: UkishimaDockView(edge: settings.edge) { size in
-                UkishimaDockController.shared.resize(size, screen: number)
-            })
+            placement.panel.contentView = NSHostingView(rootView: UkishimaDockView(
+                edge: settings.edge, maxLength: maxLength(on: screen)) { size in
+                    UkishimaDockController.shared.resize(size, screen: number)
+                })
             placement.shown = true
             place(number)
             placement.panel.alphaValue = 1
@@ -239,6 +240,15 @@ final class UkishimaDockController: NSObject {
             RunLoop.main.add(timer, forMode: .common)
             hideTimer = timer
         }
+    }
+
+    /// Room along the dock's edge, so the dock can fit itself to small displays.
+    private func maxLength(on screen: NSScreen) -> CGFloat {
+        let area = screen.frame
+        let menuBar = area.maxY - screen.visibleFrame.maxY
+        return UkishimaDockSettings.shared.edge.isVertical
+            ? area.height - menuBar - 2 * Self.margin
+            : area.width - 2 * Self.margin
     }
 
     private func makePanel() -> UkishimaDockPanel {

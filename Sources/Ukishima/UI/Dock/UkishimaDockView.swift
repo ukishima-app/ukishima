@@ -75,27 +75,35 @@ final class UkishimaDockApps: ObservableObject {
 
 struct UkishimaDockView: View {
     let edge: UkishimaDockEdge
+    /// Room along the edge on this display.
+    let maxLength: CGFloat
     let onSize: (CGSize) -> Void
     @ObservedObject private var apps = UkishimaDockApps.shared
     @ObservedObject private var settings = UkishimaDockSettings.shared
     @ObservedObject private var store = UkishimaWidgetStore.shared
 
     private var vertical: Bool { edge.isVertical }
-    private var icon: CGFloat { settings.size.icon }
 
     var body: some View {
+        let plan = DockPlan.make(vertical: vertical, maxLength: maxLength, icon: settings.size.icon,
+                                 pinned: apps.pinned.count, hasOthers: !apps.others.isEmpty,
+                                 widgets: visibleWidgets, widths: settings.widths, aspects: webAspects)
+        let icon = plan.icon
+        let hidden = Array(apps.pinned.dropFirst(plan.shownPinned))
         stack {
-            ForEach(apps.pinned) { app in UkishimaDockAppButton(app: app, edge: edge) }
-            if !visibleWidgets.isEmpty {
-                divider
-                ForEach(visibleWidgets, id: \.self) { id in
-                    widget(id)
+            ForEach(apps.pinned.prefix(plan.shownPinned)) { app in UkishimaDockAppButton(app: app, edge: edge) }
+            if !plan.widgets.isEmpty {
+                divider(icon)
+                ForEach(plan.widgets, id: \.self) { id in
+                    widget(id, width: plan.width(of: id))
                         .contextMenu { widgetMenu(id) }
                         .dockSlot(edge: edge)
                 }
             }
-            divider
-            if !apps.others.isEmpty { UkishimaDockRunningFolder(apps: apps.others).dockSlot(edge: edge) }
+            divider(icon)
+            if plan.needsFolder {
+                UkishimaDockRunningFolder(hidden: hidden, others: apps.others).dockSlot(edge: edge)
+            }
             UkishimaDockLauncherButton().dockSlot(edge: edge)
             UkishimaDockDownloads().dockSlot(edge: edge)
             UkishimaDockTrash().dockSlot(edge: edge)
@@ -121,8 +129,12 @@ struct UkishimaDockView: View {
         }
     }
 
-    @ViewBuilder private func widget(_ id: String) -> some View {
-        let width = settings.width(of: id)
+    /// Shape of each installed web widget, by its dock id.
+    private var webAspects: [String: CGFloat] {
+        Dictionary(store.widgets.map { ("web.\($0.id)", $0.manifest.size.aspect) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    @ViewBuilder private func widget(_ id: String, width: UkishimaDockWidth) -> some View {
         switch id {
         case "clock": UkishimaDockClock(vertical: vertical, width: width)
         case "agenda": UkishimaDockAgenda(vertical: vertical, width: width)
@@ -157,13 +169,13 @@ struct UkishimaDockView: View {
 
     @ViewBuilder private func stack<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         if vertical {
-            VStack(spacing: 8) { content() }
+            VStack(spacing: DockPlan.spacing) { content() }
         } else {
-            HStack(alignment: .bottom, spacing: 8) { content() }
+            HStack(alignment: .bottom, spacing: DockPlan.spacing) { content() }
         }
     }
 
-    private var divider: some View {
+    private func divider(_ icon: CGFloat) -> some View {
         Rectangle().fill(Color.white.opacity(0.22))
             .frame(width: vertical ? icon * 0.7 : 1, height: vertical ? 1 : icon * 0.75)
             .padding(vertical ? .vertical : .bottom, vertical ? 0 : 8 + icon * 0.125)
@@ -255,19 +267,30 @@ private struct UkishimaDockAppButton: View {
     }
 }
 
+/// Apps without a place of their own: pinned apps that no longer fit on
+/// this display, then the other running apps.
 private struct UkishimaDockRunningFolder: View {
-    let apps: [UkishimaDockApp]
+    let hidden: [UkishimaDockApp]
+    let others: [UkishimaDockApp]
     @Environment(\.dockIcon) private var icon
+
+    private var apps: [UkishimaDockApp] { hidden + others }
 
     var body: some View {
         Menu {
-            ForEach(apps) { app in
+            ForEach(hidden) { app in
                 Button(app.name) { UkishimaDockApps.shared.open(app) }
             }
-            Divider()
-            Menu("Im Dock behalten") {
-                ForEach(apps) { app in
-                    Button(app.name) { UkishimaDockSettings.shared.togglePin(app.bundleID) }
+            if !hidden.isEmpty && !others.isEmpty { Divider() }
+            ForEach(others) { app in
+                Button(app.name) { UkishimaDockApps.shared.open(app) }
+            }
+            if !others.isEmpty {
+                Divider()
+                Menu("Im Dock behalten") {
+                    ForEach(others) { app in
+                        Button(app.name) { UkishimaDockSettings.shared.togglePin(app.bundleID) }
+                    }
                 }
             }
         } label: {
@@ -284,8 +307,8 @@ private struct UkishimaDockRunningFolder: View {
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
         .fixedSize()
-        .help("Weitere laufende Apps: \(apps.count)")
-        .accessibilityLabel("Weitere laufende Apps, \(apps.count)")
+        .help("Weitere Apps: \(apps.count)")
+        .accessibilityLabel("Weitere Apps, \(apps.count)")
     }
 }
 
@@ -354,6 +377,92 @@ private enum DockWidgetWidths {
         let index = UkishimaDockWidth.allCases.firstIndex(of: width) ?? 1
         return (row[index] * icon / 56).rounded()
     }
+
+    /// Height in a vertical dock, as a multiple of the icon.
+    static func verticalHeight(_ kind: String) -> CGFloat {
+        switch kind {
+        case "clock": return 1.15
+        case "agenda": return 1.45
+        default: return 1
+        }
+    }
+
+    /// A web widget keeps its manifest's shape: as wide as its aspect.
+    static func web(aspect: CGFloat, _ width: UkishimaDockWidth, icon: CGFloat) -> CGFloat {
+        let factor: CGFloat = width == .narrow ? 0.8 : width == .wide ? 1.4 : 1
+        return (icon * aspect * factor).rounded()
+    }
+
+    static func webVerticalHeight(aspect: CGFloat) -> CGFloat { 1 / max(0.5, aspect) }
+}
+
+/// What fits on this display. When the dock would run past the edge,
+/// widgets get narrower first, then the icons smaller; after that widgets
+/// leave from the end, and last of all pinned apps move into the folder.
+private struct DockPlan {
+    let vertical: Bool
+    var icon: CGFloat
+    var widgets: [String]
+    var widths: [String: UkishimaDockWidth]
+    var shownPinned: Int
+    let pinned: Int
+    let hasOthers: Bool
+    let aspects: [String: CGFloat]
+
+    static let spacing: CGFloat = 8
+
+    var needsFolder: Bool { hasOthers || shownPinned < pinned }
+
+    func width(of id: String) -> UkishimaDockWidth { widths[id] ?? .normal }
+
+    private func length(of id: String) -> CGFloat {
+        if let aspect = aspects[id] {
+            return vertical ? icon * DockWidgetWidths.webVerticalHeight(aspect: aspect)
+                : DockWidgetWidths.web(aspect: aspect, width(of: id), icon: icon)
+        }
+        return vertical ? icon * DockWidgetWidths.verticalHeight(id)
+            : DockWidgetWidths.value(id, width(of: id), icon: icon)
+    }
+
+    /// Length along the edge, the same sum the stack lays out.
+    var length: CGFloat {
+        var items = Array(repeating: icon, count: shownPinned)
+        if !widgets.isEmpty { items.append(1); items += widgets.map(length(of:)) }
+        items.append(1)
+        if needsFolder { items.append(icon) }
+        items += [icon, icon, icon]
+        return icon * 0.3 + items.reduce(0, +) + Self.spacing * CGFloat(items.count - 1)
+    }
+
+    static func make(vertical: Bool, maxLength: CGFloat, icon: CGFloat, pinned: Int, hasOthers: Bool,
+                     widgets: [String], widths saved: [String: String], aspects: [String: CGFloat]) -> DockPlan {
+        var widths: [String: UkishimaDockWidth] = [:]
+        for id in widgets { widths[id] = UkishimaDockWidth(rawValue: saved[id] ?? "") ?? .normal }
+        var plan = DockPlan(vertical: vertical, icon: icon, widgets: widgets, widths: widths,
+                            shownPinned: pinned, pinned: pinned, hasOthers: hasOthers, aspects: aspects)
+        guard maxLength > 0, plan.length > maxLength else { return plan }
+        if !vertical {
+            for (from, to) in [(UkishimaDockWidth.wide, UkishimaDockWidth.normal), (.normal, .narrow)] {
+                for id in plan.widgets.reversed() where plan.widths[id] == from {
+                    plan.widths[id] = to
+                    if plan.length <= maxLength { return plan }
+                }
+            }
+        }
+        for size in UkishimaDockSize.allCases.reversed() where size.icon < plan.icon {
+            plan.icon = size.icon
+            if plan.length <= maxLength { return plan }
+        }
+        while !plan.widgets.isEmpty {
+            plan.widgets.removeLast()
+            if plan.length <= maxLength { return plan }
+        }
+        while plan.shownPinned > 0 {
+            plan.shownPinned -= 1
+            if plan.length <= maxLength { return plan }
+        }
+        return plan
+    }
 }
 
 /// A widget's tile: as tall as an icon in a horizontal dock, as wide as
@@ -389,7 +498,8 @@ private struct UkishimaDockClock: View {
         TimelineView(.everyMinute) { context in
             let now = context.date
             let time = DockFormat.time.string(from: now)
-            DockTile(vertical: vertical, width: DockWidgetWidths.value("clock", width, icon: icon), verticalHeight: 1.15) {
+            DockTile(vertical: vertical, width: DockWidgetWidths.value("clock", width, icon: icon),
+                     verticalHeight: DockWidgetWidths.verticalHeight("clock")) {
                 if vertical {
                     VStack(spacing: 0) {
                         Text(DockFormat.hour.string(from: now))
@@ -428,7 +538,8 @@ private struct UkishimaDockAgenda: View {
             let upcoming = NotchCalendarSupport.isEnabled()
                 ? calendar.events.filter { $0.end > now && !$0.allDay } : []
             let next = upcoming.first
-            DockTile(vertical: vertical, width: DockWidgetWidths.value("agenda", width, icon: icon), verticalHeight: 1.45) {
+            DockTile(vertical: vertical, width: DockWidgetWidths.value("agenda", width, icon: icon),
+                     verticalHeight: DockWidgetWidths.verticalHeight("agenda")) {
                 if vertical {
                     VStack(spacing: 2) {
                         dateBlock(now)
@@ -667,10 +778,14 @@ private struct UkishimaDockWebWidget: View {
     @Environment(\.dockIcon) private var icon
 
     var body: some View {
-        let factor: CGFloat = width == .narrow ? 0.8 : width == .wide ? 1.4 : 1
-        DockTile(vertical: vertical, width: (icon * widget.manifest.size.aspect * factor).rounded(),
-                 verticalHeight: 1 / max(0.5, widget.manifest.size.aspect)) {
-            UkishimaWidgetWebView(widget: widget)
+        let aspect = widget.manifest.size.aspect
+        let tall = DockWidgetWidths.webVerticalHeight(aspect: aspect)
+        let height = vertical ? icon * tall : icon
+        // Web widgets are laid out for the notch, about 100 points tall;
+        // the dock shows the same layout smaller instead of cutting it off.
+        DockTile(vertical: vertical, width: DockWidgetWidths.web(aspect: aspect, width, icon: icon),
+                 verticalHeight: tall) {
+            UkishimaWidgetWebView(widget: widget, zoom: height / 100)
                 .id("\(widget.id)|\(widget.manifest.version ?? "")|\(store.settingsRevision)")
         }
         .help(widget.manifest.name)
