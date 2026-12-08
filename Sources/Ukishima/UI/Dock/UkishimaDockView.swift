@@ -143,6 +143,7 @@ struct UkishimaDockView: View {
             UkishimaDockLauncherButton().dockSlot(edge: edge)
             UkishimaDockDownloads().dockSlot(edge: edge)
             UkishimaDockTrash().dockSlot(edge: edge)
+            UkishimaDockSwitchButton().dockSlot(edge: edge)
         }
         .padding(icon * 0.15)
         .background(RoundedRectangle(cornerRadius: icon * 0.45, style: .continuous).fill(Color.black))
@@ -515,6 +516,16 @@ private struct UkishimaDockDownloads: View {
     }
 }
 
+/// Hands over to the system dock; Ukishima's icon there switches back.
+private struct UkishimaDockSwitchButton: View {
+    var body: some View {
+        Button { UkishimaDockSwitch.toSystemDock() } label: { SymbolTile(symbol: "dock.arrow.down.rectangle") }
+            .buttonStyle(DockPressStyle())
+            .help("Zum System-Dock wechseln. Zurück mit einem Klick auf Ukishima im System-Dock.")
+            .accessibilityLabel("Zum System-Dock wechseln")
+    }
+}
+
 private struct UkishimaDockTrash: View {
     @State private var targeted = false
 
@@ -612,7 +623,7 @@ private struct DockPlan {
         items.append(1)
         if needsFolder { items.append(icon) }
         items += Array(repeating: icon, count: shownMinimized)
-        items += [icon, icon, icon]
+        items += [icon, icon, icon, icon]
         return icon * 0.3 + items.reduce(0, +) + Self.spacing * CGFloat(items.count - 1)
     }
 

@@ -279,6 +279,8 @@ enum UkishimaSystemDock {
     private static let noDelay = -1.0
     /// Seconds the pointer must rest at the edge before the system dock shows.
     private static let hiddenDelay = 1000.0
+    /// Another change to the system dock's settings waits for its restart.
+    nonisolated(unsafe) static var needsRestart = false
 
     /// The edge the system dock sits at: bottom, left or right.
     static var edge: UkishimaDockEdge {
@@ -315,6 +317,16 @@ enum UkishimaSystemDock {
         CFPreferencesSetAppValue(autohide, wanted as CFBoolean, domain)
         CFPreferencesSetAppValue(delay, wantedDelay.map { $0 as NSNumber }, domain)
         CFPreferencesAppSynchronize(domain)
+        restart()
+    }
+
+    /// Restarts the system dock if a change still waits for it.
+    static func restartIfPending() {
+        if needsRestart { restart() }
+    }
+
+    private static func restart() {
+        needsRestart = false
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
         process.arguments = ["Dock"]
@@ -588,6 +600,11 @@ final class UkishimaDockMenu: NSObject {
         screens.submenu = screenMenu
         screens.isEnabled = settings.enabled && connected.count > 1
         menu.addItem(screens)
+        let switchItem = NSMenuItem(title: "Zum System-Dock wechseln", action: #selector(switchToSystemDock), keyEquivalent: "")
+        switchItem.target = self
+        switchItem.isEnabled = settings.enabled
+        switchItem.toolTip = "Zurück geht es mit einem Klick auf das Ukishima-Symbol im System-Dock."
+        menu.addItem(switchItem)
         let add = NSMenuItem(title: "App hinzufügen …", action: #selector(addApps), keyEquivalent: "")
         add.target = self
         add.isEnabled = settings.enabled
@@ -603,7 +620,14 @@ final class UkishimaDockMenu: NSObject {
     }
 
     @objc private func addApps() { UkishimaDockSettings.shared.chooseApps() }
-    @objc private func toggleEnabled() { UkishimaDockSettings.shared.enabled.toggle() }
+    @objc private func toggleEnabled() {
+        if !UkishimaDockSettings.shared.enabled, UkishimaDockSwitch.inSystemDock {
+            UkishimaDockSwitch.toUkishimaDock()
+        } else {
+            UkishimaDockSettings.shared.enabled.toggle()
+        }
+    }
+    @objc private func switchToSystemDock() { UkishimaDockSwitch.toSystemDock() }
     @objc private func toggleAutoHide() { UkishimaDockSettings.shared.autoHide.toggle() }
     @objc private func chooseSize(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let size = UkishimaDockSize(rawValue: raw) else { return }

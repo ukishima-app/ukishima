@@ -268,6 +268,11 @@ def main():
         (r"(            Section \{\n                aboutContent\n            \}\n)",
          r"\1\n            UkishimaNameSection()\n"),
     ])
+    # In the system dock, Ukishima's own icon switches back to the Ukishima dock.
+    patch(os.path.join(ui, "App", "AppDelegate.swift"), [
+        (r"(    func applicationShouldHandleReopen\(_ sender: NSApplication, hasVisibleWindows flag: Bool\) -> Bool \{\n)",
+         r"\1        if MainActor.assumeIsolated({ UkishimaDockSwitch.handleReopen() }) { return false }\n"),
+    ])
     widget_doc_type = (
         "\t<key>CFBundleDocumentTypes</key>\n\t<array>\n\t\t<dict>\n"
         "\t\t\t<key>CFBundleTypeName</key>\n\t\t\t<string>Ukishima-Widget</string>\n"
