@@ -297,7 +297,7 @@ struct UkishimaDockChart: View {
                         Text("\(Int((value * 100).rounded()))%").monospacedDigit()
                     }
                     .font(.system(size: max(11, icon * 0.19), weight: .semibold))
-                    Sparkline(values: history, maximum: 1, tint: tint)
+                    UkishimaSparkline(values: history, maximum: 1, tint: tint)
                 }
                 .padding(icon * 0.14)
             }
@@ -368,8 +368,8 @@ struct UkishimaDockNetwork: View {
                 if width == .wide && !vertical {
                     let top = max(1, (metrics.downloadHistory + metrics.uploadHistory).max() ?? 1)
                     ZStack {
-                        Sparkline(values: metrics.uploadHistory, maximum: top, tint: MetricTint.up)
-                        Sparkline(values: metrics.downloadHistory, maximum: top, tint: MetricTint.down)
+                        UkishimaSparkline(values: metrics.uploadHistory, maximum: top, tint: MetricTint.up)
+                        UkishimaSparkline(values: metrics.downloadHistory, maximum: top, tint: MetricTint.down)
                     }
                 }
             }
@@ -390,7 +390,7 @@ private struct TightLabel: LabelStyle {
 }
 
 /// A small line chart filling its space, oldest value on the left.
-private struct Sparkline: View {
+private struct UkishimaSparkline: View {
     let values: [Double]
     let maximum: Double
     let tint: Color
