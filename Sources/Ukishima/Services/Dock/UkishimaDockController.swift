@@ -142,8 +142,16 @@ final class UkishimaDockSettings: ObservableObject {
     @Published var widths: [String: String] {
         didSet { Self.defaults.set(widths, forKey: "widths") }
     }
-    static let builtInWidgets: [(id: String, title: String)] = [
-        ("clock", "Uhr"), ("agenda", "Nächster Termin"), ("music", "Musik"), ("timer", "Fokus-Timer"),
+    /// The widgets Ukishima brings, by category, in the order the gallery shows them.
+    static let builtInWidgets: [(id: String, title: String, category: String)] = [
+        ("clock", "Uhr", "Uhr"), ("flipclock", "Klappuhr", "Uhr"), ("analogclock", "Analoguhr", "Uhr"),
+        ("agenda", "Nächster Termin", "Kalender"), ("month", "Woche und Termine", "Kalender"),
+        ("year", "Jahresfortschritt", "Kalender"),
+        ("music", "Musik", "Musik"),
+        ("timer", "Fokus-Timer", "Fokus"),
+        ("cpu", "CPU", "System"), ("cpu.chart", "CPU-Verlauf", "System"),
+        ("ram", "Arbeitsspeicher", "System"), ("ram.chart", "Arbeitsspeicher-Verlauf", "System"),
+        ("battery", "Akku", "System"), ("disk", "Speicherplatz", "System"), ("network", "Netzwerk", "System"),
     ]
 
     private init() {
@@ -158,7 +166,7 @@ final class UkishimaDockSettings: ObservableObject {
             edge: UkishimaDockEdge(rawValue: d.string(forKey: "edge") ?? "") ?? .bottom,
             size: UkishimaDockSize(rawValue: d.string(forKey: "size") ?? "") ?? .medium,
             widgetPages: d.array(forKey: "widgetPages") as? [[String]]
-                ?? [d.stringArray(forKey: "widgets") ?? Self.builtInWidgets.map(\.id)])
+                ?? [d.stringArray(forKey: "widgets") ?? ["clock", "agenda", "music", "timer"]])
         legacyScreen = d.object(forKey: "screen") as? Int
         setups = d.data(forKey: "setups")
             .flatMap { try? JSONDecoder().decode([String: [String: UkishimaDockDisplay]].self, from: $0) } ?? [:]

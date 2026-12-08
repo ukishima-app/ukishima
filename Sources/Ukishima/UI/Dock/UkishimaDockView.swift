@@ -242,6 +242,14 @@ struct UkishimaDockView: View {
         case "agenda": UkishimaDockAgenda(vertical: vertical, width: width)
         case "music": UkishimaDockMusic(vertical: vertical, width: width)
         case "timer": UkishimaDockTimer(vertical: vertical, width: width)
+        case "flipclock": UkishimaDockFlipClock(vertical: vertical, width: width)
+        case "analogclock": UkishimaDockAnalogClock(vertical: vertical)
+        case "month": UkishimaDockWeekAgenda(vertical: vertical, width: width)
+        case "year": UkishimaDockYearProgress(vertical: vertical, width: width)
+        case "cpu", "ram", "battery": UkishimaDockRing(kind: id, vertical: vertical)
+        case "cpu.chart", "ram.chart": UkishimaDockChart(kind: id, vertical: vertical, width: width)
+        case "disk": UkishimaDockDisk(vertical: vertical, width: width)
+        case "network": UkishimaDockNetwork(vertical: vertical, width: width)
         default:
             if let web = store.widgets.first(where: { "web.\($0.id)" == id }) {
                 UkishimaDockWebWidget(widget: web, vertical: vertical, width: width) { webMenuItems(id) }
@@ -382,14 +390,14 @@ extension View {
     }
 }
 
-private enum DockMetrics {
+enum DockMetrics {
     static let tile = Color.white.opacity(0.08)
     static let secondary = Color.white.opacity(0.7)
     static let accentOnBlack = Color(red: 0.91, green: 0.341, blue: 0.29)
 }
 
 /// Every pressable thing in the dock gets the same short press.
-private struct DockPressStyle: ButtonStyle {
+struct DockPressStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -651,11 +659,16 @@ private struct SymbolTile: View {
 // MARK: - Widgets
 
 /// Widths at the medium size; other sizes scale them.
-private enum DockWidgetWidths {
+enum DockWidgetWidths {
     static func value(_ kind: String, _ width: UkishimaDockWidth, icon: CGFloat) -> CGFloat {
         let table: [String: [CGFloat]] = [
             "clock": [80, 150, 210], "agenda": [150, 270, 360],
             "music": [150, 290, 380], "timer": [110, 180, 240],
+            "flipclock": [104, 120, 150], "analogclock": [56, 56, 56],
+            "month": [200, 300, 380], "year": [150, 200, 260],
+            "cpu": [56, 56, 56], "ram": [56, 56, 56], "battery": [56, 56, 56],
+            "cpu.chart": [130, 170, 220], "ram.chart": [130, 170, 220],
+            "disk": [110, 150, 200], "network": [110, 150, 210],
         ]
         let row = table[kind] ?? [100, 160, 220]
         let index = UkishimaDockWidth.allCases.firstIndex(of: width) ?? 1
@@ -666,7 +679,8 @@ private enum DockWidgetWidths {
     static func verticalHeight(_ kind: String) -> CGFloat {
         switch kind {
         case "clock": return 1.15
-        case "agenda": return 1.45
+        case "agenda", "month": return 1.45
+        case "flipclock": return 1.7
         default: return 1
         }
     }
@@ -778,23 +792,25 @@ private struct DockPlan {
 
 /// A widget's tile: as tall as an icon in a horizontal dock, as wide as
 /// an icon in a vertical one.
-private struct DockTile<Content: View>: View {
+struct DockTile<Content: View>: View {
     let vertical: Bool
     let width: CGFloat
     /// Height in a vertical dock, as a multiple of the icon.
     var verticalHeight: CGFloat = 1
+    /// The tile's colour; most widgets keep the dock's own.
+    var fill: Color = DockMetrics.tile
     @ViewBuilder let content: Content
     @Environment(\.dockIcon) private var icon
 
     var body: some View {
         content
             .frame(width: vertical ? icon : width, height: vertical ? icon * verticalHeight : icon)
-            .background(RoundedRectangle(cornerRadius: icon * 0.25, style: .continuous).fill(DockMetrics.tile))
+            .background(RoundedRectangle(cornerRadius: icon * 0.25, style: .continuous).fill(fill))
             .clipShape(RoundedRectangle(cornerRadius: icon * 0.25, style: .continuous))
     }
 }
 
-private enum DockFormat {
+enum DockFormat {
     static let hour: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH"; return f }()
     static let minute: DateFormatter = { let f = DateFormatter(); f.dateFormat = "mm"; return f }()
     static let time: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm"; return f }()
@@ -944,36 +960,37 @@ private struct UkishimaDockMusic: View {
 
     var body: some View {
         let playback = music.playback
-        let button = icon * 0.56
-        DockTile(vertical: vertical, width: DockWidgetWidths.value("music", width, icon: icon)) {
+        let button = icon * 0.4
+        DockTile(vertical: vertical, width: DockWidgetWidths.value("music", width, icon: icon),
+                 fill: UkishimaCoverTint.color(for: music.artwork)) {
             if vertical {
                 ZStack { cover; playButton(playback, size: icon * 0.5) }
             } else {
-                HStack(spacing: 10) {
-                    cover.frame(width: icon * 0.72, height: icon * 0.72)
-                        .clipShape(RoundedRectangle(cornerRadius: icon * 0.16, style: .continuous))
+                HStack(spacing: icon * 0.16) {
+                    cover.frame(width: icon * 0.76, height: icon * 0.76)
+                        .clipShape(RoundedRectangle(cornerRadius: icon * 0.14, style: .continuous))
                     if width != .narrow {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: 1) {
                             Text(playback?.track.title ?? "Gerade läuft nichts")
                                 .font(.system(size: max(12, icon * 0.22), weight: .semibold))
-                            if let artist = playback?.track.artist, icon >= 56 || width == .wide {
-                                Text(artist).font(.system(size: max(11, icon * 0.2), weight: .medium))
+                            if let artist = playback?.track.artist {
+                                Text(artist).font(.system(size: max(11, icon * 0.19), weight: .medium))
                                     .foregroundStyle(DockMetrics.secondary)
                             }
-                            if width == .wide, let playback { progress(playback) }
+                            if let playback, playback.duration > 0, icon >= 56 || width == .wide { progress(playback) }
                         }
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if width == .wide {
-                        skipButton("backward.fill", .previous, label: "Zurück", size: button * 0.85)
+                        skipButton("backward.fill", .previous, label: "Zurück", size: button)
                     }
-                    playButton(playback, size: button)
-                    if width == .wide {
-                        skipButton("forward.fill", .next, label: "Weiter", size: button * 0.85)
+                    playButton(playback, size: button * 1.15)
+                    if width != .narrow {
+                        skipButton("forward.fill", .next, label: "Weiter", size: button)
                     }
                 }
-                .padding(.horizontal, icon * 0.14)
+                .padding(.horizontal, icon * 0.12)
             }
         }
         .help([playback?.track.title, playback?.track.artist].compactMap { $0 }.joined(separator: " · "))
@@ -984,31 +1001,49 @@ private struct UkishimaDockMusic: View {
             Image(nsImage: artwork).resizable().scaledToFill()
         } else {
             ZStack {
-                Color(red: 0.478, green: 0.137, blue: 0.094)
+                Color.white.opacity(0.12)
                 Image(systemName: "music.note").font(.system(size: icon * 0.3, weight: .medium))
                     .foregroundStyle(.white.opacity(0.7))
             }
         }
     }
 
+    /// The bar with elapsed and total time under it.
     private func progress(_ playback: NotchPlayback) -> some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let running = playback.isPlaying ? context.date.timeIntervalSince(playback.sampledAt) * playback.rate : 0
-            let fraction = playback.duration > 0 ? min(1, max(0, (playback.elapsed + running) / playback.duration)) : 0
-            GeometryReader { proxy in
-                Capsule().fill(.white.opacity(0.25))
-                    .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: proxy.size.width * fraction) }
+            let elapsed = min(playback.duration, max(0, playback.elapsed + running))
+            let fraction = playback.duration > 0 ? elapsed / playback.duration : 0
+            VStack(spacing: 2) {
+                GeometryReader { proxy in
+                    Capsule().fill(.white.opacity(0.25))
+                        .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: proxy.size.width * fraction) }
+                }
+                .frame(height: 3)
+                if icon >= 64 {
+                    HStack {
+                        Text(Self.clock(elapsed))
+                        Spacer()
+                        Text(Self.clock(playback.duration))
+                    }
+                    .font(.system(size: max(10, icon * 0.15), weight: .medium).monospacedDigit())
+                    .foregroundStyle(DockMetrics.secondary)
+                }
             }
-            .frame(height: 3)
             .padding(.top, 3)
             .accessibilityHidden(true)
         }
     }
 
+    private static func clock(_ seconds: TimeInterval) -> String {
+        let total = Int(seconds)
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+
     private func playButton(_ playback: NotchPlayback?, size: CGFloat) -> some View {
         Button { music.send(.toggle) } label: {
             Image(systemName: playback?.isPlaying == true ? "pause.fill" : "play.fill")
-                .font(.system(size: size * 0.38, weight: .semibold))
+                .font(.system(size: size * 0.4, weight: .semibold))
                 .foregroundStyle(.black)
                 .frame(width: size, height: size)
                 .background(Circle().fill(.white))
@@ -1023,14 +1058,43 @@ private struct UkishimaDockMusic: View {
     private func skipButton(_ symbol: String, _ command: NotchPlaybackCommand, label: String, size: CGFloat) -> some View {
         Button { music.send(command) } label: {
             Image(systemName: symbol)
-                .font(.system(size: size * 0.36, weight: .semibold))
+                .font(.system(size: size * 0.38, weight: .semibold))
+                .foregroundStyle(.white)
                 .frame(width: size, height: size)
-                .background(Circle().fill(Color.white.opacity(0.14)))
+                .background(Circle().fill(Color.white.opacity(0.16)))
         }
         .buttonStyle(DockPressStyle())
         .disabled(!music.canPerform(command))
         .help(label)
         .accessibilityLabel(label)
+    }
+}
+
+/// A dark shade of the cover's main colour, so white text stays readable on it.
+enum UkishimaCoverTint {
+    nonisolated(unsafe) private static var cache: (image: ObjectIdentifier, color: Color)?
+
+    static func color(for image: NSImage?) -> Color {
+        guard let image else { return DockMetrics.tile }
+        let key = ObjectIdentifier(image)
+        if let cache, cache.image == key { return cache.color }
+        var color = DockMetrics.tile
+        if let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+           let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+            context.interpolationQuality = .medium
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            if let data = context.data?.assumingMemoryBound(to: UInt8.self) {
+                // Keep the hue, darken to at most 35 % brightness: white text keeps 7:1 or more.
+                let red = Double(data[0]) / 255, green = Double(data[1]) / 255, blue = Double(data[2]) / 255
+                let brightest = max(red, green, blue, 0.001)
+                let scale = min(1, 0.35 / brightest)
+                color = Color(red: red * scale, green: green * scale, blue: blue * scale)
+            }
+        }
+        cache = (key, color)
+        return color
     }
 }
 
