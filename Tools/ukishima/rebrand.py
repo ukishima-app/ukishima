@@ -230,11 +230,18 @@ def main():
          r"        let others = urls.filter { !UkishimaWidgetInstaller.isWidgetPackage($0) }\n"
          r"        if !others.isEmpty { FinderNewFileService.handleOpenURLs(others) }\n"),
     ])
+    # The Ukishima dock starts with the app.
+    patch(os.path.join(ui, "App", "AppDelegate.swift"), [
+        (r"(        GlobalShortcut\.startObservingKeyboardLayout\(\)\n)",
+         r"\1        MainActor.assumeIsolated { UkishimaDockController.shared.start() }\n"),
+    ])
+
     # Ichiba, the widget market, from the menu bar menu and the app menu.
     patch(os.path.join(ui, "App", "AppDelegate.swift"), [
         (r"(        let settingsItem = NSMenuItem\(title: strings\.menuSettings, action: #selector\(menuOpenSettings\), keyEquivalent: \",\"\)\n        settingsItem\.target = self\n        menu\.addItem\(settingsItem\)\n)",
          r'\1\n        let ichibaItem = NSMenuItem(title: "Ichiba", action: #selector(menuOpenIchiba), keyEquivalent: "")\n'
-         r"        ichibaItem.target = self\n        menu.addItem(ichibaItem)\n"),
+         r"        ichibaItem.target = self\n        menu.addItem(ichibaItem)\n"
+         r"        menu.addItem(MainActor.assumeIsolated { UkishimaDockMenu.shared.menuItem() })\n"),
         (r"(        settings\.target = self\n        appMenu\.addItem\(settings\)\n)",
          r'\1        let ichiba = NSMenuItem(title: "Ichiba", action: #selector(menuOpenIchiba), keyEquivalent: "")\n'
          r"        ichiba.target = self\n        appMenu.addItem(ichiba)\n"),
