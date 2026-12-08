@@ -48,6 +48,7 @@ struct UkishimaLauncherView: View {
     let items: [UkishimaLauncherItem]
     let onClose: () -> Void
     @StateObject private var files = UkishimaLauncherFileSearch()
+    @ObservedObject private var dock = UkishimaDockSettings.shared
 
     @State private var query = ""
     @State private var selection = 0
@@ -249,6 +250,14 @@ struct UkishimaLauncherView: View {
         .buttonStyle(UkishimaLauncherPressStyle())
         .help(item.name)
         .accessibilityLabel(item.isFolder ? "Ordner \(item.name)" : item.name)
+        .contextMenu {
+            if !item.isFolder, let id = UkishimaDockSettings.bundleID(ofAppAt: item.url) {
+                Button(dock.pinned.contains(id) ? "Aus dem Dock entfernen" : "Im Dock behalten") {
+                    dock.togglePin(id)
+                }
+                Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
+            }
+        }
     }
 
     private func move(_ offset: Int) -> KeyPress.Result {

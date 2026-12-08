@@ -111,6 +111,8 @@ struct UkishimaDockView: View {
         .padding(icon * 0.15)
         .background(RoundedRectangle(cornerRadius: icon * 0.45, style: .continuous).fill(Color.black))
         .overlay(RoundedRectangle(cornerRadius: icon * 0.45, style: .continuous).strokeBorder(Color.white.opacity(0.1)))
+        // An app dropped anywhere else on the dock stays in it.
+        .dropDestination(for: URL.self) { urls, _ in settings.pin(appsAt: urls) }
         .environment(\.dockIcon, icon)
         .fixedSize()
         .onGeometryChange(for: CGSize.self) { $0.size } action: { onSize($0) }
@@ -328,6 +330,8 @@ private struct UkishimaDockRunningFolder: View {
                     }
                 }
             }
+            Divider()
+            Button("App hinzufügen …") { UkishimaDockSettings.shared.chooseApps() }
         } label: {
             let mini = (icon - 20) / 2
             LazyVGrid(columns: [GridItem(.fixed(mini), spacing: 4), GridItem(.fixed(mini), spacing: 4)], spacing: 4) {

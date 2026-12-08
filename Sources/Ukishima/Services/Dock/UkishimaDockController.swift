@@ -4,6 +4,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum UkishimaDockEdge: String, CaseIterable, Identifiable {
     case bottom, left, right
@@ -122,34 +123,82 @@ final class UkishimaDockSettings: ObservableObject {
     func togglePin(_ bundleID: String) {
         if let index = pinned.firstIndex(of: bundleID) { pinned.remove(at: index) } else { pinned.append(bundleID) }
     }
+
+    static func bundleID(ofAppAt url: URL) -> String? {
+        guard url.pathExtension == "app", let id = Bundle(url: url)?.bundleIdentifier,
+              id != Bundle.main.bundleIdentifier else { return nil }
+        return id
+    }
+
+    func isPinned(appAt url: URL) -> Bool {
+        Self.bundleID(ofAppAt: url).map(pinned.contains) ?? false
+    }
+
+    /// Keeps the apps in the dock; other files are ignored. Returns whether any was an app.
+    @discardableResult
+    func pin(appsAt urls: [URL]) -> Bool {
+        let ids = urls.compactMap(Self.bundleID(ofAppAt:))
+        for id in ids where !pinned.contains(id) { pinned.append(id) }
+        return !ids.isEmpty
+    }
+
+    /// Lets the user pick apps from the Applications folder to keep in the dock.
+    func chooseApps() {
+        let panel = NSOpenPanel()
+        panel.title = "Apps zum Dock hinzufügen"
+        panel.prompt = "Hinzufügen"
+        panel.allowedContentTypes = [.application]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        NSApp.activate()
+        guard panel.runModal() == .OK else { return }
+        pin(appsAt: panel.urls)
+    }
 }
 
-/// While the Ukishima dock shows, the system dock hides itself; the
-/// previous choice comes back when the Ukishima dock is turned off.
+/// While the Ukishima dock shows, the system dock hides itself and waits
+/// so long before it comes back that it stays out of the way; the previous
+/// choices come back when the Ukishima dock is turned off.
 enum UkishimaSystemDock {
     private static let domain = "com.apple.dock" as CFString
-    private static let key = "autohide" as CFString
-    private static let savedKey = "systemDockAutohideBefore"
+    private static let autohide = "autohide" as CFString
+    private static let delay = "autohide-delay" as CFString
+    private static let savedAutohide = "systemDockAutohideBefore"
+    private static let savedDelay = "systemDockDelayBefore"
+    /// No saved delay: the key was not set before.
+    private static let noDelay = -1.0
+    /// Seconds the pointer must rest at the edge before the system dock shows.
+    private static let hiddenDelay = 1000.0
 
     static func hide() {
         let defaults = UkishimaDockSettings.defaults
-        if defaults.object(forKey: savedKey) == nil {
-            let current = (CFPreferencesCopyAppValue(key, domain) as? Bool) ?? false
-            defaults.set(current, forKey: savedKey)
+        if defaults.object(forKey: savedAutohide) == nil {
+            defaults.set((CFPreferencesCopyAppValue(autohide, domain) as? Bool) ?? false, forKey: savedAutohide)
         }
-        set(true)
+        if defaults.object(forKey: savedDelay) == nil {
+            defaults.set((CFPreferencesCopyAppValue(delay, domain) as? NSNumber)?.doubleValue ?? noDelay,
+                         forKey: savedDelay)
+        }
+        apply(autohide: true, delay: hiddenDelay)
     }
 
     static func restore() {
         let defaults = UkishimaDockSettings.defaults
-        guard let before = defaults.object(forKey: savedKey) as? Bool else { return }
-        defaults.removeObject(forKey: savedKey)
-        set(before)
+        guard let before = defaults.object(forKey: savedAutohide) as? Bool else { return }
+        let delayBefore = defaults.object(forKey: savedDelay) as? Double ?? noDelay
+        defaults.removeObject(forKey: savedAutohide)
+        defaults.removeObject(forKey: savedDelay)
+        apply(autohide: before, delay: delayBefore == noDelay ? nil : delayBefore)
     }
 
-    private static func set(_ autohide: Bool) {
-        guard ((CFPreferencesCopyAppValue(key, domain) as? Bool) ?? false) != autohide else { return }
-        CFPreferencesSetAppValue(key, autohide as CFBoolean, domain)
+    /// Writes both values and restarts the system dock once, only if something changed.
+    private static func apply(autohide wanted: Bool, delay wantedDelay: Double?) {
+        let currentAutohide = (CFPreferencesCopyAppValue(autohide, domain) as? Bool) ?? false
+        let currentDelay = (CFPreferencesCopyAppValue(delay, domain) as? NSNumber)?.doubleValue
+        guard currentAutohide != wanted || currentDelay != wantedDelay else { return }
+        CFPreferencesSetAppValue(autohide, wanted as CFBoolean, domain)
+        CFPreferencesSetAppValue(delay, wantedDelay.map { $0 as NSNumber }, domain)
         CFPreferencesAppSynchronize(domain)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
@@ -353,7 +402,7 @@ final class UkishimaDockMenu: NSObject {
         let show = NSMenuItem(title: "Ukishima-Dock anzeigen", action: #selector(toggleEnabled), keyEquivalent: "")
         show.target = self
         show.state = settings.enabled ? .on : .off
-        show.toolTip = "Blendet dafür das System-Dock automatisch aus."
+        show.toolTip = "Das System-Dock bleibt dafür ausgeblendet und kommt beim Ausschalten zurück."
         menu.addItem(show)
         menu.addItem(.separator())
         for edge in UkishimaDockEdge.allCases {
@@ -415,6 +464,10 @@ final class UkishimaDockMenu: NSObject {
         screens.submenu = screenMenu
         screens.isEnabled = settings.enabled && connected.count > 1
         menu.addItem(screens)
+        let add = NSMenuItem(title: "App hinzufügen …", action: #selector(addApps), keyEquivalent: "")
+        add.target = self
+        add.isEnabled = settings.enabled
+        menu.addItem(add)
         menu.addItem(.separator())
         let hide = NSMenuItem(title: "Automatisch ausblenden", action: #selector(toggleAutoHide), keyEquivalent: "")
         hide.target = self
@@ -425,6 +478,7 @@ final class UkishimaDockMenu: NSObject {
         return item
     }
 
+    @objc private func addApps() { UkishimaDockSettings.shared.chooseApps() }
     @objc private func toggleEnabled() { UkishimaDockSettings.shared.enabled.toggle() }
     @objc private func toggleAutoHide() { UkishimaDockSettings.shared.autoHide.toggle() }
     @objc private func chooseSize(_ sender: NSMenuItem) {
