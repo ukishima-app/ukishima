@@ -1,52 +1,62 @@
-# Draws the Ukishima mark (U with a floating bar inside a ring) and writes
-# the brand files: the Icon Composer layer (SVG), logo.png and AppIcon-Default.png.
+# Draws the Ukishima mark (a U with a bar inside, all lines equally thick) and writes the brand
+# files: the Icon Composer layer (SVG), logo.png and AppIcon-Default.png.
 # Aufruf: python3 Tools/ukishima/make_icon.py Resources/Brand
 import sys
 from PIL import Image, ImageDraw
 
 brand = sys.argv[1]
-S = 0.873  # mark size inside the 256 canvas, about 58 % of the icon
+S = 0.94     # mark size inside the 256 canvas, about 45 % of the icon height
+CY = 160     # middle of the mark in its own coordinates (U top 86, bottom 234)
 
-def T(v):  # scale a 256-unit coordinate around the centre
-    return 128 + (v - 128) * S
+def tx(v): return 128 + (v - 128) * S
+def ty(v): return 125 + (v - CY) * S   # a little above the middle looks centred
+
+# The mark in its 256 canvas: a U whose stems and bowl are W thick, and a
+# bar of the same thickness between the stems, flush with their tops.
+W = 32
+L, R, TOP, BOTTOM = 50, 206, 86, 234          # outer edges of the U
+RO = 56                                       # outer radius of the bottom corners
+RI = RO - W                                   # inner radius of the bottom corners
+GAP = 20                                      # air between bar and stems
+BAR = (L + W + GAP, TOP, R - W - GAP, TOP + W)
 
 def svg():
-    def c(v): return f"{T(v):.2f}"
+    def x(v): return f"{tx(v):.2f}"
+    def y(v): return f"{ty(v):.2f}"
     def r(v): return f"{v * S:.2f}"
-    ring = (f'M{c(128)} {c(22)}A{r(106)} {r(106)} 0 1 1 {c(128)} {c(234)}A{r(106)} {r(106)} 0 1 1 {c(128)} {c(22)}Z'
-            f'M{c(128)} {c(34)}A{r(94)} {r(94)} 0 1 0 {c(128)} {c(222)}A{r(94)} {r(94)} 0 1 0 {c(128)} {c(34)}Z')
-    u = (f'M{c(78)} {c(112)}A{r(14)} {r(14)} 0 0 1 {c(106)} {c(112)}V{c(146)}A{r(22)} {r(22)} 0 0 0 {c(150)} {c(146)}'
-         f'V{c(112)}A{r(14)} {r(14)} 0 0 1 {c(178)} {c(112)}V{c(146)}A{r(50)} {r(50)} 0 0 1 {c(78)} {c(146)}Z')
-    bar = f'<rect x="{c(106)}" y="{c(68)}" width="{r(44)}" height="{r(17)}" rx="{r(8.5)}"/>'
+    cap = W / 2
+    u = (f'M{x(L)} {y(TOP + cap)}A{r(cap)} {r(cap)} 0 0 1 {x(L + W)} {y(TOP + cap)}'
+         f'V{y(BOTTOM - W - RI)}A{r(RI)} {r(RI)} 0 0 0 {x(L + W + RI)} {y(BOTTOM - W)}'
+         f'H{x(R - W - RI)}A{r(RI)} {r(RI)} 0 0 0 {x(R - W)} {y(BOTTOM - W - RI)}'
+         f'V{y(TOP + cap)}A{r(cap)} {r(cap)} 0 0 1 {x(R)} {y(TOP + cap)}'
+         f'V{y(BOTTOM - RO)}A{r(RO)} {r(RO)} 0 0 1 {x(R - RO)} {y(BOTTOM)}'
+         f'H{x(L + RO)}A{r(RO)} {r(RO)} 0 0 1 {x(L)} {y(BOTTOM - RO)}Z')
+    bar = (f'<rect x="{x(BAR[0])}" y="{y(BAR[1])}" width="{r(BAR[2] - BAR[0])}" '
+           f'height="{r(W)}" rx="{r(cap)}"/>')
     return ('<svg xmlns="http://www.w3.org/2000/svg" width="832" height="832" viewBox="0 0 256 256">'
-            '<title>Ukishima</title><g fill="#000000" fill-rule="evenodd">'
-            f'<path d="{ring}"/>{bar}<path d="{u}"/></g></svg>\n')
+            f'<title>Ukishima</title><g fill="#000000">{bar}<path d="{u}"/></g></svg>\n')
 
 def mask(size, unit, ox, oy):
     """The mark as an anti-aliased mask; `unit` pixels per canvas unit."""
     k = 4
     big = Image.new("L", (size * k, size * k), 0)
     d = ImageDraw.Draw(big)
-    def p(x, y): return ((ox + T(x) * unit) * k, (oy + T(y) * unit) * k)
+    def p(a, b): return ((ox + tx(a) * unit) * k, (oy + ty(b) * unit) * k)
     def box(x0, y0, x1, y1): return [*p(x0, y0), *p(x1, y1)]
-    d.ellipse(box(22, 22, 234, 234), fill=255)
-    d.ellipse(box(34, 34, 222, 222), fill=0)
     # The U: a solid shape first, then the inside cut out in one piece.
-    d.ellipse(box(78, 96, 178, 196), fill=255)
-    d.rectangle(box(78, 90, 178, 146), fill=0)
-    d.rectangle(box(78, 112, 106, 146), fill=255)
-    d.rectangle(box(150, 112, 178, 146), fill=255)
-    d.ellipse(box(78, 98, 106, 126), fill=255)
-    d.ellipse(box(150, 98, 178, 126), fill=255)
-    d.ellipse(box(106, 124, 150, 168), fill=0)
-    d.rectangle(box(106, 96, 150, 146), fill=0)
-    d.rounded_rectangle(box(106, 68, 150, 85), radius=8.5 * S * unit * k, fill=255)
+    px = S * unit * k
+    bottom_only = (False, False, True, True)
+    d.rounded_rectangle(box(L, TOP + W / 2, R, BOTTOM), radius=RO * px, fill=255, corners=bottom_only)
+    d.ellipse(box(L, TOP, L + W, TOP + W), fill=255)
+    d.ellipse(box(R - W, TOP, R, TOP + W), fill=255)
+    d.rounded_rectangle(box(L + W, 0, R - W, BOTTOM - W), radius=RI * px, fill=0, corners=bottom_only)
+    d.rounded_rectangle(box(*BAR), radius=W / 2 * S * unit * k, fill=255)
     return big.resize((size, size), Image.LANCZOS)
 
 open(f"{brand}/AppIcon.icon/Assets/ukishima-brandmark.svg", "w").write(svg())
 
 # logo.png: black mark on transparent, trimmed at build time.
-m = mask(1024, 1024 / 256 / S * 0.92, 0, 0)
+m = mask(1024, 1024 / 256 / S * 0.8, 0, 0)
 m = m.crop(m.getbbox())
 logo = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
 mark = Image.new("RGBA", m.size, (0, 0, 0, 255)); mark.putalpha(m)
