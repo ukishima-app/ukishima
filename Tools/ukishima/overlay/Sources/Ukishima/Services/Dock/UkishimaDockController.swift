@@ -38,6 +38,10 @@ final class UkishimaDockSettings: ObservableObject {
     @Published var pinned: [String] {
         didSet { Self.defaults.set(pinned, forKey: "pinned") }
     }
+    /// The display the dock shows on; nil is the main display.
+    @Published var screenNumber: Int? {
+        didSet { Self.defaults.set(screenNumber, forKey: "screen"); UkishimaDockController.shared.apply() }
+    }
 
     private init() {
         let d = Self.defaults
@@ -45,6 +49,7 @@ final class UkishimaDockSettings: ObservableObject {
         edge = UkishimaDockEdge(rawValue: d.string(forKey: "edge") ?? "") ?? .bottom
         autoHide = d.bool(forKey: "autoHide")
         pinned = d.stringArray(forKey: "pinned") ?? Self.defaultPinned
+        screenNumber = d.object(forKey: "screen") as? Int
     }
 
     func togglePin(_ bundleID: String) {
@@ -163,7 +168,12 @@ final class UkishimaDockController: NSObject {
         place()
     }
 
-    private var screen: NSScreen? { NSScreen.screens.first }
+    /// The chosen display while it is connected, else the main display.
+    private var screen: NSScreen? {
+        if let number = UkishimaDockSettings.shared.screenNumber,
+           let match = NSScreen.screens.first(where: { $0.ukishimaNumber == number }) { return match }
+        return NSScreen.screens.first
+    }
 
     private func frame(visible: Bool) -> NSRect? {
         guard let screen else { return nil }
@@ -249,6 +259,24 @@ final class UkishimaDockMenu: NSObject {
             menu.addItem(entry)
         }
         menu.addItem(.separator())
+        let screens = NSMenuItem(title: "Bildschirm", action: nil, keyEquivalent: "")
+        let screenMenu = NSMenu()
+        let chosen = settings.screenNumber
+        let connected = NSScreen.screens
+        for (index, screen) in connected.enumerated() {
+            let title = index == 0 ? "\(screen.localizedName) (Hauptbildschirm)" : screen.localizedName
+            let entry = NSMenuItem(title: title, action: #selector(chooseScreen(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.representedObject = screen.ukishimaNumber
+            let isChosen = chosen == screen.ukishimaNumber
+                || (index == 0 && !connected.contains { $0.ukishimaNumber == chosen })
+            entry.state = isChosen ? .on : .off
+            screenMenu.addItem(entry)
+        }
+        screens.submenu = screenMenu
+        screens.isEnabled = settings.enabled && connected.count > 1
+        menu.addItem(screens)
+        menu.addItem(.separator())
         let hide = NSMenuItem(title: "Automatisch ausblenden", action: #selector(toggleAutoHide), keyEquivalent: "")
         hide.target = self
         hide.state = settings.autoHide ? .on : .off
@@ -260,8 +288,19 @@ final class UkishimaDockMenu: NSObject {
 
     @objc private func toggleEnabled() { UkishimaDockSettings.shared.enabled.toggle() }
     @objc private func toggleAutoHide() { UkishimaDockSettings.shared.autoHide.toggle() }
+    @objc private func chooseScreen(_ sender: NSMenuItem) {
+        guard let number = sender.representedObject as? Int else { return }
+        UkishimaDockSettings.shared.screenNumber = number == NSScreen.screens.first?.ukishimaNumber ? nil : number
+    }
     @objc private func chooseEdge(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let edge = UkishimaDockEdge(rawValue: raw) else { return }
         UkishimaDockSettings.shared.edge = edge
+    }
+}
+
+extension NSScreen {
+    /// The display's number, stable while it stays connected.
+    var ukishimaNumber: Int {
+        (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.intValue ?? 0
     }
 }
