@@ -252,7 +252,7 @@ struct UkishimaLauncherView: View {
         .accessibilityLabel(item.isFolder ? "Ordner \(item.name)" : item.name)
         .contextMenu {
             if !item.isFolder, let id = UkishimaDockSettings.bundleID(ofAppAt: item.url) {
-                Button(dock.pinned.contains(id) ? "Aus dem Dock entfernen" : "Im Dock behalten") {
+                Button(dock.contains(id) ? "Aus dem Dock entfernen" : "Im Dock behalten") {
                     dock.togglePin(id)
                 }
                 Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }

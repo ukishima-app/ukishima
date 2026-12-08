@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Jakob Benkner
 
 import AppKit
+import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -18,12 +19,32 @@ struct UkishimaDockApp: Identifiable, Equatable {
     }
 }
 
-/// Pinned apps and the apps that are running, kept up to date.
+/// One place in the dock: an app, or a folder of apps.
+enum UkishimaDockEntry: Identifiable, Equatable {
+    case app(UkishimaDockApp)
+    case folder(UkishimaDockFolder, [UkishimaDockApp])
+
+    var id: String {
+        switch self {
+        case .app(let app): return app.id
+        case .folder(let folder, _): return folder.token
+        }
+    }
+
+    var apps: [UkishimaDockApp] {
+        switch self {
+        case .app(let app): return [app]
+        case .folder(_, let apps): return apps
+        }
+    }
+}
+
+/// Pinned apps and folders, and the apps that are running, kept up to date.
 @MainActor
 final class UkishimaDockApps: ObservableObject {
     static let shared = UkishimaDockApps()
 
-    @Published private(set) var pinned: [UkishimaDockApp] = []
+    @Published private(set) var pinned: [UkishimaDockEntry] = []
     @Published private(set) var others: [UkishimaDockApp] = []
     private var observers: [NSObjectProtocol] = []
     private var settingsWatch: Any?
@@ -35,7 +56,8 @@ final class UkishimaDockApps: ObservableObject {
                 MainActor.assumeIsolated { UkishimaDockApps.shared.reload() }
             })
         }
-        settingsWatch = UkishimaDockSettings.shared.$pinned.sink { _ in
+        let settings = UkishimaDockSettings.shared
+        settingsWatch = settings.$pinned.map { _ in () }.merge(with: settings.$folders.map { _ in () }).sink { _ in
             DispatchQueue.main.async { UkishimaDockApps.shared.reload() }
         }
         reload()
@@ -44,13 +66,20 @@ final class UkishimaDockApps: ObservableObject {
     func reload() {
         let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
         func runningApp(_ id: String) -> NSRunningApplication? { running.first { $0.bundleIdentifier == id } }
-        let pinnedIDs = UkishimaDockSettings.shared.pinned
-        pinned = pinnedIDs.compactMap { id in
+        let settings = UkishimaDockSettings.shared
+        func dockApp(_ id: String) -> UkishimaDockApp? {
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
             return UkishimaDockApp(bundleID: id, url: url, name: Self.name(of: url), running: runningApp(id))
         }
+        pinned = settings.pinned.compactMap { token in
+            if token.hasPrefix(UkishimaDockFolder.prefix) {
+                guard let folder = settings.folders.first(where: { $0.token == token }) else { return nil }
+                return .folder(folder, folder.apps.compactMap(dockApp))
+            }
+            return dockApp(token).map(UkishimaDockEntry.app)
+        }
         others = running.compactMap { app in
-            guard let id = app.bundleIdentifier, !pinnedIDs.contains(id), id != Bundle.main.bundleIdentifier,
+            guard let id = app.bundleIdentifier, !settings.contains(id), id != Bundle.main.bundleIdentifier,
                   let url = app.bundleURL else { return nil }
             return UkishimaDockApp(bundleID: id, url: url, name: app.localizedName ?? Self.name(of: url), running: app)
         }
@@ -89,9 +118,14 @@ struct UkishimaDockView: View {
                                  pinned: apps.pinned.count, hasOthers: !apps.others.isEmpty,
                                  widgets: visibleWidgets, widths: settings.widths, aspects: webAspects)
         let icon = plan.icon
-        let hidden = Array(apps.pinned.dropFirst(plan.shownPinned))
+        let hidden = apps.pinned.dropFirst(plan.shownPinned).flatMap(\.apps)
         stack {
-            ForEach(apps.pinned.prefix(plan.shownPinned)) { app in UkishimaDockAppButton(app: app, edge: edge) }
+            ForEach(apps.pinned.prefix(plan.shownPinned)) { entry in
+                switch entry {
+                case .app(let app): UkishimaDockAppButton(app: app, edge: edge)
+                case .folder(let folder, let contents): UkishimaDockFolderButton(folder: folder, apps: contents, edge: edge)
+                }
+            }
             if !plan.widgets.isEmpty {
                 divider(icon)
                 ForEach(plan.widgets, id: \.self) { id in
@@ -293,7 +327,17 @@ private struct UkishimaDockAppButton: View {
             return true
         } isTargeted: { targeted = $0 }
         .contextMenu {
-            Button("Aus dem Dock entfernen") { UkishimaDockSettings.shared.togglePin(app.bundleID) }
+            Button("In neuen Ordner legen") { UkishimaDockSettings.shared.newFolder(with: app.bundleID) }
+            let folders = UkishimaDockSettings.shared.folders
+            if !folders.isEmpty {
+                Menu("In Ordner legen") {
+                    ForEach(folders) { folder in
+                        Button(folder.name) { UkishimaDockSettings.shared.add([app.bundleID], toFolder: folder.id) }
+                    }
+                }
+            }
+            Divider()
+            Button("Aus dem Dock entfernen") { UkishimaDockSettings.shared.unpin(app.bundleID) }
             Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([app.url]) }
             if let running = app.running {
                 Divider()
@@ -301,6 +345,64 @@ private struct UkishimaDockAppButton: View {
             }
         }
         .dockSlot(edge: edge, running: app.running != nil)
+    }
+}
+
+/// An app's icon at a small size, for menus.
+private func dockMenuIcon(_ app: UkishimaDockApp) -> NSImage {
+    let image = (NSWorkspace.shared.icon(forFile: app.url.path).copy() as? NSImage) ?? NSImage()
+    image.size = NSSize(width: 16, height: 16)
+    return image
+}
+
+/// A folder of apps: a click lists them, an app dropped on it joins it.
+private struct UkishimaDockFolderButton: View {
+    let folder: UkishimaDockFolder
+    let apps: [UkishimaDockApp]
+    let edge: UkishimaDockEdge
+    @Environment(\.dockIcon) private var icon
+    @State private var targeted = false
+
+    var body: some View {
+        Menu {
+            Text(folder.name)
+            ForEach(apps) { app in
+                Button { UkishimaDockApps.shared.open(app) } label: {
+                    Label { Text(app.name) } icon: { Image(nsImage: dockMenuIcon(app)) }
+                }
+            }
+            Divider()
+            Menu("Aus dem Ordner nehmen") {
+                ForEach(apps) { app in
+                    Button(app.name) { UkishimaDockSettings.shared.takeOut(app.bundleID, fromFolder: folder.id) }
+                }
+            }
+            Button("Umbenennen …") { UkishimaDockSettings.shared.askToRename(folder: folder.id) }
+            Button("Ordner auflösen") { UkishimaDockSettings.shared.dissolve(folder: folder.id) }
+            Button("Ordner aus dem Dock entfernen") { UkishimaDockSettings.shared.remove(folder: folder.id) }
+        } label: {
+            let mini = (icon - 20) / 2
+            LazyVGrid(columns: [GridItem(.fixed(mini), spacing: 4), GridItem(.fixed(mini), spacing: 4)], spacing: 4) {
+                ForEach(apps.prefix(4)) { app in
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path)).resizable().frame(width: mini, height: mini)
+                }
+            }
+            .frame(width: icon, height: icon)
+            .background(RoundedRectangle(cornerRadius: icon * 0.25, style: .continuous)
+                .fill(Color.white.opacity(targeted ? 0.2 : 0.08)))
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help(folder.name)
+        .accessibilityLabel("Ordner \(folder.name), \(apps.count) Apps")
+        .dropDestination(for: URL.self) { urls, _ in
+            let ids = urls.compactMap(UkishimaDockSettings.bundleID(ofAppAt:))
+            UkishimaDockSettings.shared.add(ids, toFolder: folder.id)
+            return !ids.isEmpty
+        } isTargeted: { targeted = $0 }
+        .dockSlot(edge: edge, running: apps.contains { $0.running != nil })
     }
 }
 
@@ -316,11 +418,15 @@ private struct UkishimaDockRunningFolder: View {
     var body: some View {
         Menu {
             ForEach(hidden) { app in
-                Button(app.name) { UkishimaDockApps.shared.open(app) }
+                Button { UkishimaDockApps.shared.open(app) } label: {
+                    Label { Text(app.name) } icon: { Image(nsImage: dockMenuIcon(app)) }
+                }
             }
             if !hidden.isEmpty && !others.isEmpty { Divider() }
             ForEach(others) { app in
-                Button(app.name) { UkishimaDockApps.shared.open(app) }
+                Button { UkishimaDockApps.shared.open(app) } label: {
+                    Label { Text(app.name) } icon: { Image(nsImage: dockMenuIcon(app)) }
+                }
             }
             if !others.isEmpty {
                 Divider()

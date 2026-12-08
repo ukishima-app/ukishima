@@ -51,6 +51,17 @@ enum UkishimaDockWidth: String, CaseIterable, Identifiable {
     }
 }
 
+/// A folder of apps in the dock.
+struct UkishimaDockFolder: Codable, Identifiable, Equatable {
+    var id: String
+    var name: String
+    var apps: [String]
+
+    /// How the folder stands in the list of pinned items.
+    var token: String { Self.prefix + id }
+    static let prefix = "folder:"
+}
+
 /// Dock preferences, kept apart from the app's own preferences.
 @MainActor
 final class UkishimaDockSettings: ObservableObject {
@@ -68,8 +79,12 @@ final class UkishimaDockSettings: ObservableObject {
     @Published var autoHide: Bool {
         didSet { Self.defaults.set(autoHide, forKey: "autoHide"); UkishimaDockController.shared.apply() }
     }
+    /// Bundle IDs and folder tokens, in the order they show.
     @Published var pinned: [String] {
         didSet { Self.defaults.set(pinned, forKey: "pinned") }
+    }
+    @Published var folders: [UkishimaDockFolder] {
+        didSet { Self.defaults.set(try? JSONEncoder().encode(folders), forKey: "folders") }
     }
     @Published var size: UkishimaDockSize {
         didSet { Self.defaults.set(size.rawValue, forKey: "size") }
@@ -96,6 +111,7 @@ final class UkishimaDockSettings: ObservableObject {
         edge = UkishimaDockEdge(rawValue: d.string(forKey: "edge") ?? "") ?? .bottom
         autoHide = d.bool(forKey: "autoHide")
         pinned = d.stringArray(forKey: "pinned") ?? Self.defaultPinned
+        folders = d.data(forKey: "folders").flatMap { try? JSONDecoder().decode([UkishimaDockFolder].self, from: $0) } ?? []
         size = UkishimaDockSize(rawValue: d.string(forKey: "size") ?? "") ?? .medium
         widgets = d.stringArray(forKey: "widgets") ?? Self.builtInWidgets.map(\.id)
         widths = d.dictionary(forKey: "widths") as? [String: String] ?? [:]
@@ -120,8 +136,101 @@ final class UkishimaDockSettings: ObservableObject {
         widgets.swapAt(index, target)
     }
 
+    /// Whether the app is in the dock, on its own or in a folder.
+    func contains(_ bundleID: String) -> Bool {
+        pinned.contains(bundleID) || folders.contains { $0.apps.contains(bundleID) }
+    }
+
     func togglePin(_ bundleID: String) {
-        if let index = pinned.firstIndex(of: bundleID) { pinned.remove(at: index) } else { pinned.append(bundleID) }
+        if contains(bundleID) { unpin(bundleID) } else { pinned.append(bundleID) }
+    }
+
+    /// Takes the app out of the dock, wherever it is.
+    func unpin(_ bundleID: String) {
+        pinned.removeAll { $0 == bundleID }
+        for index in folders.indices { folders[index].apps.removeAll { $0 == bundleID } }
+        dropEmptyFolders()
+    }
+
+    func folder(_ id: String) -> UkishimaDockFolder? { folders.first { $0.id == id } }
+
+    /// Puts the app into a new folder, at the app's place in the dock.
+    func newFolder(with bundleID: String) {
+        let folder = UkishimaDockFolder(id: UUID().uuidString, name: "Ordner", apps: [bundleID])
+        let index = pinned.firstIndex(of: bundleID) ?? pinned.count
+        unpin(bundleID)
+        folders.append(folder)
+        pinned.insert(folder.token, at: min(index, pinned.count))
+    }
+
+    /// Moves apps into a folder, from wherever they were.
+    func add(_ bundleIDs: [String], toFolder id: String) {
+        guard folder(id) != nil else { return }
+        for bundleID in bundleIDs {
+            pinned.removeAll { $0 == bundleID }
+            for index in folders.indices where folders[index].id != id {
+                folders[index].apps.removeAll { $0 == bundleID }
+            }
+            if let index = folders.firstIndex(where: { $0.id == id }), !folders[index].apps.contains(bundleID) {
+                folders[index].apps.append(bundleID)
+            }
+        }
+        dropEmptyFolders()
+    }
+
+    /// Takes the app out of its folder and puts it right after the folder.
+    func takeOut(_ bundleID: String, fromFolder id: String) {
+        guard let index = folders.firstIndex(where: { $0.id == id }) else { return }
+        folders[index].apps.removeAll { $0 == bundleID }
+        let place = pinned.firstIndex(of: folders[index].token).map { $0 + 1 } ?? pinned.count
+        pinned.insert(bundleID, at: place)
+        dropEmptyFolders()
+    }
+
+    func rename(folder id: String, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let index = folders.firstIndex(where: { $0.id == id }) else { return }
+        folders[index].name = name
+    }
+
+    /// Puts the folder's apps back into the dock on their own.
+    func dissolve(folder id: String) {
+        guard let folder = folder(id) else { return }
+        let place = pinned.firstIndex(of: folder.token) ?? pinned.count
+        pinned.removeAll { $0 == folder.token }
+        pinned.insert(contentsOf: folder.apps.filter { !pinned.contains($0) }, at: min(place, pinned.count))
+        folders.removeAll { $0.id == id }
+    }
+
+    /// Removes the folder and its apps from the dock.
+    func remove(folder id: String) {
+        guard let folder = folder(id) else { return }
+        pinned.removeAll { $0 == folder.token }
+        folders.removeAll { $0.id == id }
+    }
+
+    private func dropEmptyFolders() {
+        let empty = folders.filter(\.apps.isEmpty)
+        guard !empty.isEmpty else { return }
+        let tokens = Set(empty.map(\.token))
+        pinned.removeAll { tokens.contains($0) }
+        folders.removeAll { $0.apps.isEmpty }
+    }
+
+    /// Asks for a new folder name.
+    func askToRename(folder id: String) {
+        guard let folder = folder(id) else { return }
+        let alert = NSAlert()
+        alert.messageText = "Ordner umbenennen"
+        alert.addButton(withTitle: "Umbenennen")
+        alert.addButton(withTitle: "Abbrechen")
+        let field = NSTextField(string: folder.name)
+        field.frame = NSRect(x: 0, y: 0, width: 240, height: 24)
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        rename(folder: id, to: field.stringValue)
     }
 
     static func bundleID(ofAppAt url: URL) -> String? {
@@ -131,14 +240,14 @@ final class UkishimaDockSettings: ObservableObject {
     }
 
     func isPinned(appAt url: URL) -> Bool {
-        Self.bundleID(ofAppAt: url).map(pinned.contains) ?? false
+        Self.bundleID(ofAppAt: url).map(contains) ?? false
     }
 
     /// Keeps the apps in the dock; other files are ignored. Returns whether any was an app.
     @discardableResult
     func pin(appsAt urls: [URL]) -> Bool {
         let ids = urls.compactMap(Self.bundleID(ofAppAt:))
-        for id in ids where !pinned.contains(id) { pinned.append(id) }
+        for id in ids where !contains(id) { pinned.append(id) }
         return !ids.isEmpty
     }
 
