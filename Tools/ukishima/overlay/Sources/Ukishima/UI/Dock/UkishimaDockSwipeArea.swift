@@ -7,7 +7,8 @@ import SwiftUI
 /// Turns a two-finger swipe or the scroll wheel over the widget area into a
 /// page step: 1 forward, -1 back. Sits behind the widgets and never takes a click.
 struct UkishimaDockSwipeArea: NSViewRepresentable {
-    let onStep: (Int) -> Void
+    /// The step, the widget area on screen and the dock's frame on screen.
+    let onStep: (Int, NSRect, NSRect) -> Void
 
     func makeNSView(context: Context) -> UkishimaDockSwipeView {
         let view = UkishimaDockSwipeView()
@@ -21,7 +22,12 @@ struct UkishimaDockSwipeArea: NSViewRepresentable {
 }
 
 final class UkishimaDockSwipeView: NSView {
-    var onStep: ((Int) -> Void)?
+    var onStep: ((Int, NSRect, NSRect) -> Void)?
+
+    private func step(_ direction: Int) {
+        guard let window else { return }
+        onStep?(direction, window.convertToScreen(convert(bounds, to: nil)), window.frame)
+    }
 
     /// One step per trackpad gesture, however long it runs.
     private var travelled: CGFloat = 0
@@ -72,7 +78,7 @@ final class UkishimaDockSwipeView: NSView {
             // A mouse wheel: every click counts, with a short pause between steps.
             guard delta != 0, Date().timeIntervalSince(lastWheelStep) > Self.wheelPause else { return }
             lastWheelStep = Date()
-            onStep?(step)
+            self.step(step)
             return
         }
         if event.phase.contains(.began) {
@@ -82,7 +88,7 @@ final class UkishimaDockSwipeView: NSView {
         travelled += delta
         if !stepped, abs(travelled) > Self.threshold {
             stepped = true
-            onStep?(travelled < 0 ? 1 : -1)
+            self.step(travelled < 0 ? 1 : -1)
         }
         if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
             travelled = 0

@@ -105,9 +105,10 @@ struct UkishimaDockWeekAgenda: View {
                 } else if DockWidgetWidths.stacks("month", width, icon: icon) {
                     // Two rows: the week, then the next events under it.
                     VStack(alignment: .leading, spacing: icon * 0.06) {
-                        week(now, busy: Set(groups.map(\.day)), compact: false, scale: 0.72)
+                        week(now, busy: Set(groups.map(\.day)), compact: false, scale: 0.62)
                             .frame(maxWidth: .infinity)
-                        ForEach(events.prefix(DockDensity(icon).rows - 1)) { event in
+                        // The week takes about half the height; what is left holds one or two events.
+                        ForEach(events.prefix(max(1, DockDensity(icon).rows - 2))) { event in
                             HStack(spacing: 6) {
                                 Capsule().fill(Color(red: event.color.red, green: event.color.green, blue: event.color.blue))
                                     .frame(width: 2.5, height: icon * 0.14)
@@ -120,7 +121,8 @@ struct UkishimaDockWeekAgenda: View {
                             .lineLimit(1)
                         }
                     }
-                    .padding(.horizontal, icon * 0.14)
+                    .padding(DockMetrics.inset(icon))
+                    .frame(maxHeight: .infinity)
                 } else {
                     HStack(spacing: icon * 0.18) {
                         week(now, busy: Set(groups.map(\.day)), compact: width == .narrow)
@@ -151,7 +153,7 @@ struct UkishimaDockWeekAgenda: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
-                    .padding(.horizontal, icon * 0.18)
+                    .padding(.horizontal, DockMetrics.inset(icon))
                 }
             }
             .contentShape(Rectangle())
@@ -232,7 +234,7 @@ struct UkishimaDockYearProgress: View {
                     .font(.system(size: max(10, icon * 0.17), weight: .medium, design: .monospaced))
                     .foregroundStyle(DockMetrics.secondary)
                 }
-                .padding(icon * 0.14)
+                .padding(DockMetrics.inset(icon))
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(year), noch \(days - passed - 1) Tage")
@@ -289,7 +291,7 @@ struct UkishimaDockRing: View {
                         .font(.system(size: icon * 0.2, weight: .bold).monospacedDigit())
                 }
             }
-            .padding(icon * 0.12)
+            .padding(DockMetrics.inset(icon))
         }
         .modifier(MetricsUser())
         .help(name)
@@ -330,7 +332,7 @@ struct UkishimaDockChart: View {
                             .foregroundStyle(DockMetrics.secondary)
                     }
                 }
-                .padding(icon * 0.14)
+                .padding(DockMetrics.inset(icon))
             }
         }
         .modifier(MetricsUser())
@@ -373,7 +375,7 @@ struct UkishimaDockDisk: View {
                 }
             }
             .lineLimit(1)
-            .padding(icon * 0.14)
+            .padding(DockMetrics.inset(icon))
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .modifier(MetricsUser())
@@ -412,7 +414,7 @@ struct UkishimaDockNetwork: View {
                     }
                 }
             }
-            .padding(icon * 0.14)
+            .padding(DockMetrics.inset(icon))
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .modifier(MetricsUser())

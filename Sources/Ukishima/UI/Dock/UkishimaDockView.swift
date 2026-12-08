@@ -114,8 +114,6 @@ struct UkishimaDockView: View {
     @State private var pageDirection = 1
     /// The size while a divider is being dragged; saved when the drag ends.
     @State private var liveIcon: CGFloat?
-    @State private var showDots = false
-    @State private var hideDots: DispatchWorkItem?
     @State private var dragStart: (icon: CGFloat, pointer: NSPoint)?
 
     private var vertical: Bool { edge.isVertical }
@@ -207,23 +205,11 @@ struct UkishimaDockView: View {
         }
         .frame(width: vertical ? nil : span, height: vertical ? span : nil)
         .clipped()
-        .background(UkishimaDockSwipeArea { turnPage(by: $0, count: count) })
-        // Which page shows appears only while turning pages, as a small pill over the widgets.
-        let dots = Group {
-            let layout = vertical ? AnyLayout(VStackLayout(spacing: 5)) : AnyLayout(HStackLayout(spacing: 5))
-            layout {
-                ForEach(0..<count, id: \.self) { index in
-                    Circle().fill(Color.white.opacity(index == current ? 0.95 : 0.35)).frame(width: 5, height: 5)
-                }
-            }
-            .padding(5)
-            .background(Capsule().fill(Color.black.opacity(0.75)))
-        }
-        .opacity(count > 1 && showDots ? 1 : 0)
-        .animation(.easeOut(duration: showDots ? 0.12 : 0.3), value: showDots)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        let pill: Alignment = edge == .bottom ? .bottom : edge == .left ? .trailing : .leading
+        .background(UkishimaDockSwipeArea { step, area, dock in
+            turnPage(by: step, count: count)
+            UkishimaDockPagePill.shared.flash(count: count, current: min(max(0, settings.widgetPage[display] ?? 0), count - 1),
+                                              area: area, dock: dock, edge: edge)
+        })
         // The gap where the apps show their running dot stays, so widgets line up with the icons.
         Group {
             switch edge {
@@ -232,20 +218,11 @@ struct UkishimaDockView: View {
             case .right: HStack(spacing: 0) { content; Color.clear.frame(width: 8) }
             }
         }
-        .overlay(alignment: pill) { dots.padding(edge == .bottom ? .bottom : edge == .left ? .trailing : .leading, 12) }
+
         .accessibilityElement(children: .contain)
         .accessibilityLabel(count > 1 ? "Widgets, Seite \(current + 1) von \(count)" : "Widgets")
         .accessibilityAction(named: "Nächste Seite") { turnPage(by: 1, count: count) }
         .accessibilityAction(named: "Vorige Seite") { turnPage(by: -1, count: count) }
-    }
-
-    /// Shows the page dots, and hides them again a moment after the last turn.
-    private func flashDots() {
-        showDots = true
-        hideDots?.cancel()
-        let work = DispatchWorkItem { showDots = false }
-        hideDots = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
     }
 
     private var pageTransition: AnyTransition {
@@ -257,7 +234,6 @@ struct UkishimaDockView: View {
     }
 
     private func turnPage(by offset: Int, count: Int) {
-        flashDots()
         let current = min(max(0, settings.widgetPage[display] ?? 0), count - 1)
         let target = min(max(0, current + offset), count - 1)
         guard target != current else { return }
@@ -484,6 +460,9 @@ extension View {
 enum DockMetrics {
     /// Solid, so widgets stay fully opaque however see-through the dock is.
     static let tile = Color(white: 0.08)
+
+    /// The one inner margin of every widget, on every side.
+    static func inset(_ icon: CGFloat) -> CGFloat { (icon * 0.14).rounded() }
     static let secondary = Color.white.opacity(0.7)
     static let accentOnBlack = Color(red: 0.91, green: 0.341, blue: 0.29)
 }
@@ -1034,7 +1013,8 @@ private struct UkishimaDockAgenda: View {
                     }
                 } else if DockWidgetWidths.stacks("agenda", width, icon: icon) {
                     // Two rows: the date and how many are left, then the next events.
-                    let shown = Array(upcoming.prefix(DockDensity(icon).rows - 1))
+                    // Under the date row there is room for two events at any roomy height.
+                    let shown = Array(upcoming.prefix(min(2, DockDensity(icon).rows - 1)))
                     VStack(alignment: .leading, spacing: icon * 0.05) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(now.formatted(.dateTime.weekday(.abbreviated)).prefix(2).uppercased())
@@ -1061,10 +1041,10 @@ private struct UkishimaDockAgenda: View {
                             }
                         }
                     }
-                    .padding(.horizontal, icon * 0.16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(DockMetrics.inset(icon))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 } else {
-                    HStack(spacing: 12) {
+                    HStack(spacing: DockMetrics.inset(icon)) {
                         dateBlock(now).frame(width: icon * 0.55)
                         if width == .narrow {
                             small(next.map { Self.until($0.start, now: now) } ?? "frei")
@@ -1100,7 +1080,7 @@ private struct UkishimaDockAgenda: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, DockMetrics.inset(icon))
                 }
             }
             .lineLimit(1)
@@ -1177,10 +1157,11 @@ private struct UkishimaDockMusic: View {
                     }
                     if let playback, playback.duration > 0 { progress(playback) }
                 }
-                .padding(.horizontal, icon * 0.14)
+                .padding(DockMetrics.inset(icon))
+                .frame(maxHeight: .infinity)
             } else {
-                HStack(spacing: icon * 0.16) {
-                    cover.frame(width: icon * 0.76, height: icon * 0.76)
+                HStack(spacing: DockMetrics.inset(icon)) {
+                    cover.frame(width: icon - 2 * DockMetrics.inset(icon), height: icon - 2 * DockMetrics.inset(icon))
                         .clipShape(RoundedRectangle(cornerRadius: icon * 0.14, style: .continuous))
                     if width != .narrow {
                         VStack(alignment: .leading, spacing: 1) {
@@ -1206,7 +1187,7 @@ private struct UkishimaDockMusic: View {
                         skipButton("forward.fill", .next, label: "Weiter", size: button)
                     }
                 }
-                .padding(.horizontal, icon * 0.12)
+                .padding(.horizontal, DockMetrics.inset(icon))
             }
         }
         .help([playback?.track.title, playback?.track.artist].compactMap { $0 }.joined(separator: " · "))
@@ -1337,14 +1318,17 @@ private struct UkishimaDockTimer: View {
                                 .font(.system(size: max(11, icon * 0.15), weight: .medium))
                                 .foregroundStyle(DockMetrics.secondary)
                             Spacer(minLength: 4)
-                            if session.hasSession { round("stop.fill", label: "Timer beenden") { timer.cancel() } }
+                            if session.hasSession {
+                                round("stop.fill", label: "Timer beenden", size: icon * 0.3) { timer.cancel() }
+                            }
                             round(session.isRunning ? "pause.fill" : "play.fill",
-                                  label: session.isRunning ? "Anhalten" : "Starten", perform: action)
+                                  label: session.isRunning ? "Anhalten" : "Starten", size: icon * 0.3, perform: action)
                         }
-                        Text(text).font(.system(size: icon * 0.36, weight: .semibold)).monospacedDigit()
+                        Spacer(minLength: 0)
+                        Text(text).font(.system(size: icon * 0.34, weight: .semibold)).monospacedDigit()
                             .foregroundStyle(color)
                     }
-                    .padding(.horizontal, icon * 0.16)
+                    .padding(DockMetrics.inset(icon))
                 } else if vertical || width == .narrow {
                     Button(action: action) {
                         Text(vertical ? (session.hasSession ? "\(max(1, Int(ceil(reading / 60))))" : "25") : text)
@@ -1376,7 +1360,7 @@ private struct UkishimaDockTimer: View {
                         round(session.isRunning ? "pause.fill" : "play.fill",
                               label: session.isRunning ? "Anhalten" : "Starten", perform: action)
                     }
-                    .padding(.leading, icon * 0.25).padding(.trailing, icon * 0.14)
+                    .padding(.horizontal, DockMetrics.inset(icon))
                 }
             }
             .help(session.hasSession ? "Fokus: \(text)" : "Fokus-Timer mit 25 Minuten starten")
@@ -1385,11 +1369,13 @@ private struct UkishimaDockTimer: View {
         }
     }
 
-    private func round(_ symbol: String, label: String, perform: @escaping () -> Void) -> some View {
-        Button(action: perform) {
+    private func round(_ symbol: String, label: String, size: CGFloat? = nil,
+                       perform: @escaping () -> Void) -> some View {
+        let size = size ?? icon - 2 * DockMetrics.inset(icon) - 8
+        return Button(action: perform) {
             Image(systemName: symbol)
-                .font(.system(size: icon * 0.2, weight: .semibold))
-                .frame(width: icon * 0.56, height: icon * 0.56)
+                .font(.system(size: size * 0.36, weight: .semibold))
+                .frame(width: size, height: size)
                 .background(Circle().fill(Color.white.opacity(0.14)))
         }
         .buttonStyle(DockPressStyle())
