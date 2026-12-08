@@ -847,6 +847,33 @@ struct DockTile<Content: View>: View {
     }
 }
 
+/// How much a widget shows, from the dock's height: more lines and details
+/// as the dock grows, only the essentials when it is small.
+enum DockDensity: Int, Comparable {
+    case compact, regular, roomy, large
+
+    init(_ icon: CGFloat) {
+        switch icon {
+        case ..<48: self = .compact
+        case ..<70: self = .regular
+        case ..<96: self = .roomy
+        default: self = .large
+        }
+    }
+
+    /// Lines of a list that fit the tile.
+    var rows: Int {
+        switch self {
+        case .compact: return 1
+        case .regular: return 2
+        case .roomy: return 3
+        case .large: return 4
+        }
+    }
+
+    static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+}
+
 enum DockFormat {
     static let hour: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH"; return f }()
     static let minute: DateFormatter = { let f = DateFormatter(); f.dateFormat = "mm"; return f }()
@@ -870,12 +897,19 @@ private struct UkishimaDockClock: View {
                         Text(DockFormat.minute.string(from: now))
                     }
                     .font(.system(size: icon * 0.34, weight: .semibold))
-                } else if width == .wide {
+                } else if width == .wide || (width == .normal && DockDensity(icon) >= .roomy) {
                     VStack(spacing: 1) {
-                        Text(now.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
-                            .font(.system(size: max(11, icon * 0.2), weight: .medium))
+                        Text(now.formatted(width == .wide && DockDensity(icon) >= .roomy
+                                           ? Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide)
+                                           : Date.FormatStyle.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                            .font(.system(size: max(11, icon * 0.18), weight: .medium))
                             .foregroundStyle(DockMetrics.secondary)
-                        Text(time).font(.system(size: icon * 0.46, weight: .semibold))
+                        Text(time).font(.system(size: icon * 0.44, weight: .semibold))
+                        if DockDensity(icon) == .large {
+                            Text("KW \(Calendar.current.component(.weekOfYear, from: now))")
+                                .font(.system(size: max(11, icon * 0.13), weight: .medium))
+                                .foregroundStyle(DockMetrics.secondary)
+                        }
                     }
                 } else {
                     Text(time).font(.system(size: icon * (width == .narrow ? 0.36 : 0.5), weight: .semibold))
@@ -921,7 +955,10 @@ private struct UkishimaDockAgenda: View {
                         if width == .narrow {
                             small(next.map { Self.until($0.start, now: now) } ?? "frei")
                         } else {
-                            let shown = width == .wide && icon >= 56 ? Array(upcoming.prefix(2)) : Array(upcoming.prefix(1))
+                            let density = DockDensity(icon)
+                            // Each event takes two lines from roomy on, one below.
+                            let fit = width == .wide ? density.rows : max(1, density.rows - 1)
+                            let shown = Array(upcoming.prefix(density >= .roomy ? max(1, fit - 1) : fit))
                             let more = today.count - shown.count
                             VStack(alignment: .leading, spacing: 2) {
                                 if shown.isEmpty {
@@ -930,7 +967,7 @@ private struct UkishimaDockAgenda: View {
                                     ForEach(shown) { event in
                                         VStack(alignment: .leading, spacing: 0) {
                                             title(event.title.isEmpty ? "Ohne Titel" : event.title)
-                                            if shown.count == 1 || icon >= 72 {
+                                            if shown.count == 1 || DockDensity(icon) >= .roomy {
                                                 small(event.allDay ? "Ganztägig"
                                                       : Self.until(event.start, now: now) + " · " + DockFormat.time.string(from: event.start))
                                             }
@@ -1010,16 +1047,19 @@ private struct UkishimaDockMusic: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(playback?.track.title ?? "Gerade läuft nichts")
                                 .font(.system(size: max(12, icon * 0.22), weight: .semibold))
-                            if let artist = playback?.track.artist {
+                            if let artist = playback?.track.artist, DockDensity(icon) >= .regular {
                                 Text(artist).font(.system(size: max(11, icon * 0.19), weight: .medium))
                                     .foregroundStyle(DockMetrics.secondary)
                             }
-                            if let playback, playback.duration > 0, icon >= 56 || width == .wide { progress(playback) }
+                            if let playback, playback.duration > 0,
+                               DockDensity(icon) >= .roomy || (width == .wide && DockDensity(icon) >= .regular) {
+                                progress(playback)
+                            }
                         }
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    if width == .wide {
+                    if width == .wide || DockDensity(icon) >= .large {
                         skipButton("backward.fill", .previous, label: "Zurück", size: button)
                     }
                     playButton(playback, size: button * 1.15)
@@ -1057,7 +1097,7 @@ private struct UkishimaDockMusic: View {
                         .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: proxy.size.width * fraction) }
                 }
                 .frame(height: 3)
-                if icon >= 64 {
+                if DockDensity(icon) >= .roomy {
                     HStack {
                         Text(Self.clock(elapsed))
                         Spacer()
@@ -1163,11 +1203,16 @@ private struct UkishimaDockTimer: View {
                 } else {
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(session.hasSession ? "Fokus" : "Fokus starten")
-                                .font(.system(size: max(11, icon * 0.2), weight: .medium))
+                            Text(session.hasSession ? (session.isRunning ? "Fokus" : "Pausiert") : "Bereit")
+                                .font(.system(size: max(11, icon * 0.18), weight: .medium))
                                 .foregroundStyle(DockMetrics.secondary)
                             Text(text).font(.system(size: icon * 0.4, weight: .semibold)).monospacedDigit()
                                 .foregroundStyle(color)
+                            if DockDensity(icon) >= .roomy && !session.hasSession {
+                                Text("Klick startet 25 Minuten")
+                                    .font(.system(size: max(10, icon * 0.13), weight: .medium))
+                                    .foregroundStyle(DockMetrics.secondary)
+                            }
                         }
                         Spacer(minLength: 4)
                         if width == .wide, session.hasSession {

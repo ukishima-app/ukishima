@@ -97,7 +97,7 @@ struct UkishimaDockWeekAgenda: View {
             let now = context.date
             let groups = NotchCalendarSupport.isEnabled() ? UkishimaDockAgendaList.groups(calendar.events, now: now) : []
             let events = groups.flatMap(\.events)
-            let rows = icon >= 56 ? 3 : 2
+            let rows = DockDensity(icon).rows
             DockTile(vertical: vertical, width: DockWidgetWidths.value("month", width, icon: icon),
                      verticalHeight: DockWidgetWidths.verticalHeight("month")) {
                 if vertical {
@@ -118,7 +118,10 @@ struct UkishimaDockWeekAgenda: View {
                                             Text(event.title.isEmpty ? "Ohne Titel" : event.title)
                                                 .fontWeight(.semibold)
                                             Spacer(minLength: 4)
-                                            Text(event.allDay ? "Ganztägig" : DockFormat.time.string(from: event.start))
+                                            Text(event.allDay ? "Ganztägig"
+                                                 : DockDensity(icon) == .large
+                                                    ? DockFormat.time.string(from: event.start) + "–" + DockFormat.time.string(from: event.end)
+                                                    : DockFormat.time.string(from: event.start))
                                                 .foregroundStyle(DockMetrics.secondary)
                                         }
                                     }
@@ -200,6 +203,9 @@ struct UkishimaDockYearProgress: View {
                     .frame(height: icon * 0.46)
                     HStack {
                         Text(String(year))
+                        if DockDensity(icon) >= .roomy {
+                            Text("\(Int(Double(passed + 1) / Double(days) * 100)) %")
+                        }
                         Spacer()
                         Text("noch \(days - passed - 1) Tage")
                     }
@@ -298,6 +304,11 @@ struct UkishimaDockChart: View {
                     }
                     .font(.system(size: max(11, icon * 0.19), weight: .semibold))
                     UkishimaSparkline(values: history, maximum: 1, tint: tint)
+                    if DockDensity(icon) >= .roomy, let low = history.min(), let high = history.max() {
+                        Text("min \(Int((low * 100).rounded()))%  ·  max \(Int((high * 100).rounded()))%")
+                            .font(.system(size: max(10, icon * 0.13), weight: .medium).monospacedDigit())
+                            .foregroundStyle(DockMetrics.secondary)
+                    }
                 }
                 .padding(icon * 0.14)
             }
@@ -334,6 +345,11 @@ struct UkishimaDockDisk: View {
                             .overlay(alignment: .leading) { Capsule().fill(MetricTint.ram).frame(width: proxy.size.width * used) }
                     }
                     .frame(height: 4)
+                    if DockDensity(icon) >= .roomy {
+                        Text("von " + UkishimaSystemMetrics.bytes(metrics.diskTotal))
+                            .font(.system(size: max(10, icon * 0.13), weight: .medium))
+                            .foregroundStyle(DockMetrics.secondary)
+                    }
                 }
             }
             .lineLimit(1)
@@ -365,7 +381,7 @@ struct UkishimaDockNetwork: View {
                 .labelStyle(TightLabel())
                 .font(.system(size: max(10, icon * 0.17), weight: .semibold).monospacedDigit())
                 .lineLimit(1)
-                if width == .wide && !vertical {
+                if !vertical && (width == .wide || (width == .normal && DockDensity(icon) >= .roomy)) {
                     let top = max(1, (metrics.downloadHistory + metrics.uploadHistory).max() ?? 1)
                     ZStack {
                         UkishimaSparkline(values: metrics.uploadHistory, maximum: top, tint: MetricTint.up)
