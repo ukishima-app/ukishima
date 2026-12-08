@@ -157,6 +157,7 @@ struct UkishimaDockView: View {
         .padding(icon * 0.15)
         .background(RoundedRectangle(cornerRadius: icon * 0.45, style: .continuous).fill(Color.black))
         .overlay(RoundedRectangle(cornerRadius: icon * 0.45, style: .continuous).strokeBorder(Color.white.opacity(0.1)))
+        .overlay(alignment: bandAlignment) { resizeBand(icon) }
         // An app dropped anywhere else on the dock stays in it.
         .dropDestination(for: URL.self) { urls, _ in settings.pin(appsAt: urls) }
         .environment(\.dockIcon, icon)
@@ -367,6 +368,29 @@ struct UkishimaDockView: View {
                     .gesture(DragGesture(minimumDistance: 1).onChanged { _ in resize() }.onEnded { _ in endResize() })
             }
             .padding(vertical ? .vertical : .bottom, vertical ? 0 : 8 + icon * 0.125)
+            .accessibilityHidden(true)
+    }
+
+    /// The dock's inner edge, facing the screen: dragging it anywhere resizes the dock.
+    private var bandAlignment: Alignment {
+        switch edge {
+        case .bottom: return .top
+        case .left: return .trailing
+        case .right: return .leading
+        }
+    }
+
+    private func resizeBand(_ icon: CGFloat) -> some View {
+        let thickness = max(6, icon * 0.15)
+        return Color.clear
+            .frame(width: vertical ? thickness : nil, height: vertical ? nil : thickness)
+            .frame(maxWidth: vertical ? nil : .infinity, maxHeight: vertical ? .infinity : nil)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                if inside { (vertical ? NSCursor.resizeLeftRight : NSCursor.resizeUpDown).push() } else { NSCursor.pop() }
+            }
+            .gesture(DragGesture(minimumDistance: 1).onChanged { _ in resize() }.onEnded { _ in endResize() })
+            .help("Ziehen ändert die Höhe des Docks")
             .accessibilityHidden(true)
     }
 
@@ -709,7 +733,15 @@ enum DockWidgetWidths {
         ]
         let row = table[kind] ?? [100, 160, 220]
         let index = UkishimaDockWidth.allCases.firstIndex(of: width) ?? 1
-        return (row[index] * icon / 56).rounded()
+        // A tall dock stacks these widgets in two rows, so they need less width.
+        let factor: CGFloat = stacks(kind, width, icon: icon) ? 0.62 : 1
+        return (row[index] * icon / 56 * factor).rounded()
+    }
+
+    /// Widgets that switch to two rows once the dock is roomy.
+    static func stacks(_ kind: String, _ width: UkishimaDockWidth, icon: CGFloat) -> Bool {
+        width != .narrow && DockDensity(icon) >= .roomy
+            && ["agenda", "month", "music", "timer", "network"].contains(kind)
     }
 
     /// Height in a vertical dock, as a multiple of the icon.
@@ -949,6 +981,37 @@ private struct UkishimaDockAgenda: View {
                         dateBlock(now)
                         if let next { small(Self.until(next.start, now: now)) }
                     }
+                } else if DockWidgetWidths.stacks("agenda", width, icon: icon) {
+                    // Two rows: the date and how many are left, then the next events.
+                    let shown = Array(upcoming.prefix(DockDensity(icon).rows - 1))
+                    VStack(alignment: .leading, spacing: icon * 0.05) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(now.formatted(.dateTime.weekday(.abbreviated)).prefix(2).uppercased())
+                                .font(.system(size: max(11, icon * 0.15), weight: .semibold))
+                                .foregroundStyle(DockMetrics.accentOnBlack)
+                            Text(now.formatted(.dateTime.day().month(.abbreviated)))
+                                .font(.system(size: max(12, icon * 0.17), weight: .semibold))
+                            Spacer(minLength: 4)
+                            if today.count > shown.count {
+                                small("+\(today.count - shown.count) heute")
+                            }
+                        }
+                        if shown.isEmpty {
+                            title("Keine Termine mehr")
+                        } else {
+                            ForEach(shown) { event in
+                                HStack(spacing: 6) {
+                                    Capsule().fill(Color(red: event.color.red, green: event.color.green, blue: event.color.blue))
+                                        .frame(width: 2.5, height: icon * 0.16)
+                                    title(event.title.isEmpty ? "Ohne Titel" : event.title)
+                                    Spacer(minLength: 4)
+                                    small(event.allDay ? "Ganztägig" : DockFormat.time.string(from: event.start))
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, icon * 0.16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     HStack(spacing: 12) {
                         dateBlock(now).frame(width: icon * 0.55)
@@ -1039,6 +1102,31 @@ private struct UkishimaDockMusic: View {
                  fill: UkishimaCoverTint.color(for: music.artwork)) {
             if vertical {
                 ZStack { cover; playButton(playback, size: icon * 0.5) }
+            } else if DockWidgetWidths.stacks("music", width, icon: icon) {
+                // Two rows: cover, title and controls, then the progress with its times.
+                VStack(alignment: .leading, spacing: icon * 0.06) {
+                    HStack(spacing: icon * 0.1) {
+                        cover.frame(width: icon * 0.4, height: icon * 0.4)
+                            .clipShape(RoundedRectangle(cornerRadius: icon * 0.08, style: .continuous))
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(playback?.track.title ?? "Gerade läuft nichts")
+                                .font(.system(size: max(12, icon * 0.16), weight: .semibold))
+                            if let artist = playback?.track.artist {
+                                Text(artist).font(.system(size: max(11, icon * 0.14), weight: .medium))
+                                    .foregroundStyle(DockMetrics.secondary)
+                            }
+                        }
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        if DockDensity(icon) >= .large || width == .wide {
+                            skipButton("backward.fill", .previous, label: "Zurück", size: icon * 0.28)
+                        }
+                        playButton(playback, size: icon * 0.32)
+                        skipButton("forward.fill", .next, label: "Weiter", size: icon * 0.28)
+                    }
+                    if let playback, playback.duration > 0 { progress(playback) }
+                }
+                .padding(.horizontal, icon * 0.14)
             } else {
                 HStack(spacing: icon * 0.16) {
                     cover.frame(width: icon * 0.76, height: icon * 0.76)
@@ -1190,7 +1278,23 @@ private struct UkishimaDockTimer: View {
             let text = session.hasSession ? String(format: "%d:%02d", minutes, seconds) : "25:00"
             let color: Color = session.isRunning ? DockMetrics.accentOnBlack : .white
             DockTile(vertical: vertical, width: DockWidgetWidths.value("timer", width, icon: icon)) {
-                if vertical || width == .narrow {
+                if !vertical && DockWidgetWidths.stacks("timer", width, icon: icon) {
+                    // Two rows: what it is doing and the buttons, then the time.
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 6) {
+                            Text(session.hasSession ? (session.isRunning ? "Fokus" : "Pausiert") : "Bereit")
+                                .font(.system(size: max(11, icon * 0.15), weight: .medium))
+                                .foregroundStyle(DockMetrics.secondary)
+                            Spacer(minLength: 4)
+                            if session.hasSession { round("stop.fill", label: "Timer beenden") { timer.cancel() } }
+                            round(session.isRunning ? "pause.fill" : "play.fill",
+                                  label: session.isRunning ? "Anhalten" : "Starten", perform: action)
+                        }
+                        Text(text).font(.system(size: icon * 0.36, weight: .semibold)).monospacedDigit()
+                            .foregroundStyle(color)
+                    }
+                    .padding(.horizontal, icon * 0.16)
+                } else if vertical || width == .narrow {
                     Button(action: action) {
                         Text(vertical ? (session.hasSession ? "\(max(1, Int(ceil(reading / 60))))" : "25") : text)
                             .font(.system(size: icon * (vertical ? 0.3 : 0.32), weight: .semibold))

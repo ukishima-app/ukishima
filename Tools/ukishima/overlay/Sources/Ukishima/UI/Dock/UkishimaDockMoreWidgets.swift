@@ -102,6 +102,25 @@ struct UkishimaDockWeekAgenda: View {
                      verticalHeight: DockWidgetWidths.verticalHeight("month")) {
                 if vertical {
                     week(now, busy: Set(groups.map(\.day)), compact: true)
+                } else if DockWidgetWidths.stacks("month", width, icon: icon) {
+                    // Two rows: the week, then the next events under it.
+                    VStack(alignment: .leading, spacing: icon * 0.06) {
+                        week(now, busy: Set(groups.map(\.day)), compact: false, scale: 0.72)
+                            .frame(maxWidth: .infinity)
+                        ForEach(events.prefix(DockDensity(icon).rows - 1)) { event in
+                            HStack(spacing: 6) {
+                                Capsule().fill(Color(red: event.color.red, green: event.color.green, blue: event.color.blue))
+                                    .frame(width: 2.5, height: icon * 0.14)
+                                Text(event.title.isEmpty ? "Ohne Titel" : event.title).fontWeight(.semibold)
+                                Spacer(minLength: 4)
+                                Text(event.allDay ? "Ganztägig" : DockFormat.time.string(from: event.start))
+                                    .foregroundStyle(DockMetrics.secondary)
+                            }
+                            .font(.system(size: max(11, icon * 0.14)))
+                            .lineLimit(1)
+                        }
+                    }
+                    .padding(.horizontal, icon * 0.14)
                 } else {
                     HStack(spacing: icon * 0.18) {
                         week(now, busy: Set(groups.map(\.day)), compact: width == .narrow)
@@ -144,12 +163,13 @@ struct UkishimaDockWeekAgenda: View {
     }
 
     /// Seven days from Monday, initials over dates; today in red, a dot under busy days.
-    private func week(_ now: Date, busy: Set<Date>, compact: Bool) -> some View {
+    private func week(_ now: Date, busy: Set<Date>, compact: Bool, scale: CGFloat = 1) -> some View {
         var calendar = Calendar.current
         calendar.firstWeekday = 2
         let start = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? calendar.startOfDay(for: now)
         let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
         let shown = compact ? days.filter { calendar.isDate($0, inSameDayAs: now) } : days
+        let icon = self.icon * scale
         let size = icon * 0.3
         return HStack(spacing: compact ? 0 : 2) {
             ForEach(shown, id: \.self) { day in
@@ -373,7 +393,10 @@ struct UkishimaDockNetwork: View {
     var body: some View {
         let down = UkishimaSystemMetrics.rate(metrics.download), up = UkishimaSystemMetrics.rate(metrics.upload)
         DockTile(vertical: vertical, width: DockWidgetWidths.value("network", width, icon: icon)) {
-            HStack(spacing: icon * 0.12) {
+            let layout = DockWidgetWidths.stacks("network", width, icon: icon)
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: icon * 0.06))
+                : AnyLayout(HStackLayout(spacing: icon * 0.12))
+            layout {
                 VStack(alignment: .leading, spacing: 2) {
                     Label(down, systemImage: "arrow.down").foregroundStyle(.white)
                     Label(up, systemImage: "arrow.up").foregroundStyle(DockMetrics.secondary)
@@ -381,7 +404,7 @@ struct UkishimaDockNetwork: View {
                 .labelStyle(TightLabel())
                 .font(.system(size: max(10, icon * 0.17), weight: .semibold).monospacedDigit())
                 .lineLimit(1)
-                if !vertical && (width == .wide || (width == .normal && DockDensity(icon) >= .roomy)) {
+                if !vertical && (width == .wide || DockWidgetWidths.stacks("network", width, icon: icon)) {
                     let top = max(1, (metrics.downloadHistory + metrics.uploadHistory).max() ?? 1)
                     ZStack {
                         UkishimaSparkline(values: metrics.uploadHistory, maximum: top, tint: MetricTint.up)
