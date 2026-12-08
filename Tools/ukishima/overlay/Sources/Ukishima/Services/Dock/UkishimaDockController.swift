@@ -280,6 +280,12 @@ enum UkishimaSystemDock {
     /// Seconds the pointer must rest at the edge before the system dock shows.
     private static let hiddenDelay = 1000.0
 
+    /// The edge the system dock sits at: bottom, left or right.
+    static var edge: UkishimaDockEdge {
+        let value = CFPreferencesCopyAppValue("orientation" as CFString, domain) as? String
+        return UkishimaDockEdge(rawValue: value ?? "bottom") ?? .bottom
+    }
+
     static func hide() {
         let defaults = UkishimaDockSettings.defaults
         if defaults.object(forKey: savedAutohide) == nil {
@@ -367,9 +373,14 @@ final class UkishimaDockController: NSObject {
             placements.values.forEach { $0.panel.orderOut(nil) }
             placements = [:]
             UkishimaSystemDock.restore()
+            UkishimaDockWindows.shared.setRunning(false)
+            UkishimaDockWindowPreview.shared.close()
+            UkishimaDockFolderPanel.shared.close()
             return
         }
-        UkishimaSystemDock.hide()
+        // The system dock only has to make way when it sits at the same edge.
+        if UkishimaSystemDock.edge == settings.edge { UkishimaSystemDock.hide() } else { UkishimaSystemDock.restore() }
+        UkishimaDockWindows.shared.setRunning(true)
         let targets = screens
         let wanted = Set(targets.map(\.ukishimaNumber))
         for (number, placement) in placements where !wanted.contains(number) {
@@ -471,6 +482,10 @@ final class UkishimaDockController: NSObject {
             case .right: atEdge = point.x >= area.maxX - 3 && area.minY...area.maxY ~= point.y
             }
             let overDock = placement.shown && placement.panel.frame.insetBy(dx: -8, dy: -8).contains(point)
+                || NSApp.windows.contains {
+                    ($0 is UkishimaDockPreviewWindow || $0 is UkishimaDockFolderWindow)
+                        && $0.isVisible && $0.frame.insetBy(dx: -12, dy: -12).contains(point)
+                }
             if atEdge || overDock { placement.lastNearEdge = Date() }
             let wantsShown = Date().timeIntervalSince(placement.lastNearEdge) < 0.6
             guard wantsShown != placement.shown else { continue }
@@ -511,7 +526,7 @@ final class UkishimaDockMenu: NSObject {
         let show = NSMenuItem(title: "Ukishima-Dock anzeigen", action: #selector(toggleEnabled), keyEquivalent: "")
         show.target = self
         show.state = settings.enabled ? .on : .off
-        show.toolTip = "Das System-Dock bleibt dafür ausgeblendet und kommt beim Ausschalten zurück."
+        show.toolTip = "Liegt das System-Dock an derselben Kante, bleibt es ausgeblendet und kommt beim Ausschalten zurück."
         menu.addItem(show)
         menu.addItem(.separator())
         for edge in UkishimaDockEdge.allCases {

@@ -90,11 +90,7 @@ final class UkishimaDockApps: ObservableObject {
     }
 
     func open(_ app: UkishimaDockApp) {
-        if let running = app.running, !running.isTerminated {
-            running.activate()
-        } else {
-            NSWorkspace.shared.openApplication(at: app.url, configuration: NSWorkspace.OpenConfiguration())
-        }
+        UkishimaDockWindows.shared.open(app)
     }
 
     func open(_ files: [URL], with app: UkishimaDockApp) {
@@ -110,17 +106,20 @@ struct UkishimaDockView: View {
     @ObservedObject private var apps = UkishimaDockApps.shared
     @ObservedObject private var settings = UkishimaDockSettings.shared
     @ObservedObject private var store = UkishimaWidgetStore.shared
+    @ObservedObject private var windows = UkishimaDockWindows.shared
 
     private var vertical: Bool { edge.isVertical }
 
     var body: some View {
+        // Pinned apps and folders first, then the other running apps, as in the system dock.
+        let entries = apps.pinned + apps.others.map(UkishimaDockEntry.app)
         let plan = DockPlan.make(vertical: vertical, maxLength: maxLength, icon: settings.size.icon,
-                                 pinned: apps.pinned.count, hasOthers: !apps.others.isEmpty,
+                                 pinned: entries.count, minimized: windows.minimized.count,
                                  widgets: visibleWidgets, widths: settings.widths, aspects: webAspects)
         let icon = plan.icon
-        let hidden = apps.pinned.dropFirst(plan.shownPinned).flatMap(\.apps)
+        let hidden = entries.dropFirst(plan.shownPinned).flatMap(\.apps)
         stack {
-            ForEach(apps.pinned.prefix(plan.shownPinned)) { entry in
+            ForEach(entries.prefix(plan.shownPinned)) { entry in
                 switch entry {
                 case .app(let app): UkishimaDockAppButton(app: app, edge: edge)
                 case .folder(let folder, let contents): UkishimaDockFolderButton(folder: folder, apps: contents, edge: edge)
@@ -136,7 +135,10 @@ struct UkishimaDockView: View {
             }
             divider(icon)
             if plan.needsFolder {
-                UkishimaDockRunningFolder(hidden: hidden, others: apps.others).dockSlot(edge: edge)
+                UkishimaDockRunningFolder(hidden: hidden, others: []).dockSlot(edge: edge)
+            }
+            ForEach(windows.minimized.prefix(plan.shownMinimized)) { item in
+                UkishimaDockMinimizedTile(item: item).dockSlot(edge: edge)
             }
             UkishimaDockLauncherButton().dockSlot(edge: edge)
             UkishimaDockDownloads().dockSlot(edge: edge)
@@ -326,19 +328,27 @@ private struct UkishimaDockAppButton: View {
             UkishimaDockApps.shared.open(urls, with: app)
             return true
         } isTargeted: { targeted = $0 }
+        .onHover { inside in UkishimaDockWindowPreview.shared.hover(app, inside: inside, edge: edge) }
         .contextMenu {
-            Button("In neuen Ordner legen") { UkishimaDockSettings.shared.newFolder(with: app.bundleID) }
-            let folders = UkishimaDockSettings.shared.folders
-            if !folders.isEmpty {
-                Menu("In Ordner legen") {
-                    ForEach(folders) { folder in
-                        Button(folder.name) { UkishimaDockSettings.shared.add([app.bundleID], toFolder: folder.id) }
+            let settings = UkishimaDockSettings.shared
+            if settings.contains(app.bundleID) {
+                Button("In neuen Ordner legen") { settings.newFolder(with: app.bundleID) }
+                if !settings.folders.isEmpty {
+                    Menu("In Ordner legen") {
+                        ForEach(settings.folders) { folder in
+                            Button(folder.name) { settings.add([app.bundleID], toFolder: folder.id) }
+                        }
                     }
                 }
+                Divider()
+                Button("Aus dem Dock entfernen") { settings.unpin(app.bundleID) }
+            } else {
+                Button("Im Dock behalten") { settings.togglePin(app.bundleID) }
             }
-            Divider()
-            Button("Aus dem Dock entfernen") { UkishimaDockSettings.shared.unpin(app.bundleID) }
             Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([app.url]) }
+            if let running = app.running, !running.isHidden {
+                Button("Ausblenden") { running.hide() }
+            }
             if let running = app.running {
                 Divider()
                 Button("Beenden") { running.terminate() }
@@ -393,6 +403,42 @@ private struct UkishimaDockFolderButton: View {
             return !ids.isEmpty
         } isTargeted: { targeted = $0 }
         .dockSlot(edge: edge, running: apps.contains { $0.running != nil })
+    }
+}
+
+/// A minimized window, shown as its preview with the app's icon in the corner.
+private struct UkishimaDockMinimizedTile: View {
+    let item: SwitcherItem
+    @ObservedObject private var windows = UkishimaDockWindows.shared
+    @Environment(\.dockIcon) private var icon
+
+    var body: some View {
+        Button { UkishimaDockWindows.shared.show(item) } label: {
+            ZStack(alignment: .bottomTrailing) {
+                Group {
+                    if let id = item.windowID, let image = windows.thumbnails[id] {
+                        Image(decorative: image, scale: 2).resizable().aspectRatio(contentMode: .fit)
+                            .clipShape(RoundedRectangle(cornerRadius: icon * 0.08, style: .continuous))
+                    } else {
+                        RoundedRectangle(cornerRadius: icon * 0.12, style: .continuous).fill(DockMetrics.tile)
+                    }
+                }
+                .frame(width: icon * 0.9, height: icon * 0.9)
+                .frame(width: icon, height: icon)
+                if let app = NSRunningApplication(processIdentifier: item.pid), let url = app.bundleURL {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                        .resizable().frame(width: icon * 0.42, height: icon * 0.42)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(width: icon, height: icon)
+        }
+        .buttonStyle(DockPressStyle())
+        .help("\(item.displayTitle) (minimiert)")
+        .accessibilityLabel("\(item.displayTitle), minimiert, \(item.appName)")
+        .contextMenu {
+            Button("Wiederherstellen") { UkishimaDockWindows.shared.show(item) }
+        }
     }
 }
 
@@ -541,12 +587,12 @@ private struct DockPlan {
     var widths: [String: UkishimaDockWidth]
     var shownPinned: Int
     let pinned: Int
-    let hasOthers: Bool
+    var shownMinimized: Int
     let aspects: [String: CGFloat]
 
     static let spacing: CGFloat = 8
 
-    var needsFolder: Bool { hasOthers || shownPinned < pinned }
+    var needsFolder: Bool { shownPinned < pinned }
 
     func width(of id: String) -> UkishimaDockWidth { widths[id] ?? .normal }
 
@@ -565,16 +611,17 @@ private struct DockPlan {
         if !widgets.isEmpty { items.append(1); items += widgets.map(length(of:)) }
         items.append(1)
         if needsFolder { items.append(icon) }
+        items += Array(repeating: icon, count: shownMinimized)
         items += [icon, icon, icon]
         return icon * 0.3 + items.reduce(0, +) + Self.spacing * CGFloat(items.count - 1)
     }
 
-    static func make(vertical: Bool, maxLength: CGFloat, icon: CGFloat, pinned: Int, hasOthers: Bool,
+    static func make(vertical: Bool, maxLength: CGFloat, icon: CGFloat, pinned: Int, minimized: Int,
                      widgets: [String], widths saved: [String: String], aspects: [String: CGFloat]) -> DockPlan {
         var widths: [String: UkishimaDockWidth] = [:]
         for id in widgets { widths[id] = UkishimaDockWidth(rawValue: saved[id] ?? "") ?? .normal }
         var plan = DockPlan(vertical: vertical, icon: icon, widgets: widgets, widths: widths,
-                            shownPinned: pinned, pinned: pinned, hasOthers: hasOthers, aspects: aspects)
+                            shownPinned: pinned, pinned: pinned, shownMinimized: minimized, aspects: aspects)
         guard maxLength > 0, plan.length > maxLength else { return plan }
         if !vertical {
             for (from, to) in [(UkishimaDockWidth.wide, UkishimaDockWidth.normal), (.normal, .narrow)] {
@@ -590,6 +637,11 @@ private struct DockPlan {
         }
         while !plan.widgets.isEmpty {
             plan.widgets.removeLast()
+            if plan.length <= maxLength { return plan }
+        }
+        // Minimized windows stay reachable through the app's preview.
+        while plan.shownMinimized > 0 {
+            plan.shownMinimized -= 1
             if plan.length <= maxLength { return plan }
         }
         while plan.shownPinned > 0 {
