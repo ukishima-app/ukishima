@@ -89,11 +89,15 @@ final class UkishimaDockSettings: ObservableObject {
     @Published var size: UkishimaDockSize {
         didSet { Self.defaults.set(size.rawValue, forKey: "size") }
     }
-    /// Widgets in the order they show: clock, agenda, music, timer, or
-    /// "web.<id>" for an installed web widget.
-    @Published var widgets: [String] {
-        didSet { Self.defaults.set(widgets, forKey: "widgets") }
+    /// Widget pages, each with its widgets in the order they show: clock,
+    /// agenda, music, timer, or "web.<id>" for an installed web widget.
+    @Published var widgetPages: [[String]] {
+        didSet { Self.defaults.set(widgetPages, forKey: "widgetPages") }
     }
+    /// The page the dock shows now.
+    @Published var widgetPage = 0
+    /// Every widget in the dock, on any page.
+    var widgets: [String] { widgetPages.flatMap { $0 } }
     @Published var widths: [String: String] {
         didSet { Self.defaults.set(widths, forKey: "widths") }
     }
@@ -113,7 +117,8 @@ final class UkishimaDockSettings: ObservableObject {
         pinned = d.stringArray(forKey: "pinned") ?? Self.defaultPinned
         folders = d.data(forKey: "folders").flatMap { try? JSONDecoder().decode([UkishimaDockFolder].self, from: $0) } ?? []
         size = UkishimaDockSize(rawValue: d.string(forKey: "size") ?? "") ?? .medium
-        widgets = d.stringArray(forKey: "widgets") ?? Self.builtInWidgets.map(\.id)
+        widgetPages = d.array(forKey: "widgetPages") as? [[String]]
+            ?? [d.stringArray(forKey: "widgets") ?? Self.builtInWidgets.map(\.id)]
         widths = d.dictionary(forKey: "widths") as? [String: String] ?? [:]
         // Through the wrapper: a plain assignment here would already run didSet.
         _screenNumber = Published(initialValue: d.object(forKey: "screen") as? Int)
@@ -125,15 +130,45 @@ final class UkishimaDockSettings: ObservableObject {
 
     func setWidth(_ width: UkishimaDockWidth, of widget: String) { widths[widget] = width.rawValue }
 
+    func page(of widget: String) -> Int? { widgetPages.firstIndex { $0.contains(widget) } }
+
+    /// Removes the widget, or adds it to the page that shows now.
     func toggleWidget(_ widget: String) {
-        if let index = widgets.firstIndex(of: widget) { widgets.remove(at: index) } else { widgets.append(widget) }
+        if let page = page(of: widget) {
+            widgetPages[page].removeAll { $0 == widget }
+            tidyPages()
+        } else {
+            let page = min(max(0, widgetPage), widgetPages.count - 1)
+            if widgetPages.isEmpty { widgetPages = [[widget]] } else { widgetPages[page].append(widget) }
+        }
     }
 
+    /// Moves the widget within its page.
     func move(_ widget: String, by offset: Int) {
-        guard let index = widgets.firstIndex(of: widget) else { return }
-        let target = min(max(0, index + offset), widgets.count - 1)
+        guard let page = page(of: widget), let index = widgetPages[page].firstIndex(of: widget) else { return }
+        let target = min(max(0, index + offset), widgetPages[page].count - 1)
         guard target != index else { return }
-        widgets.swapAt(index, target)
+        widgetPages[page].swapAt(index, target)
+    }
+
+    func isFirstOnPage(_ widget: String) -> Bool { page(of: widget).map { widgetPages[$0].first == widget } ?? true }
+    func isLastOnPage(_ widget: String) -> Bool { page(of: widget).map { widgetPages[$0].last == widget } ?? true }
+
+    /// Puts the widget on another page; the page after the last is a new one.
+    func moveWidget(_ widget: String, toPage target: Int) {
+        guard let from = page(of: widget), from != target else { return }
+        widgetPages[from].removeAll { $0 == widget }
+        if target >= widgetPages.count { widgetPages.append([widget]) } else { widgetPages[target].append(widget) }
+        let shown = target >= widgetPages.count ? widgetPages.count - 1 : target
+        tidyPages()
+        widgetPage = min(shown, widgetPages.count - 1)
+    }
+
+    /// Empty pages go; at least one page stays.
+    private func tidyPages() {
+        let kept = widgetPages.filter { !$0.isEmpty }
+        if kept.count != widgetPages.count { widgetPages = kept.isEmpty ? [[]] : kept }
+        widgetPage = min(widgetPage, max(0, widgetPages.count - 1))
     }
 
     /// Whether the app is in the dock, on its own or in a folder.
