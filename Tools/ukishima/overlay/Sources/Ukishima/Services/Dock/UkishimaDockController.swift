@@ -49,7 +49,8 @@ final class UkishimaDockSettings: ObservableObject {
         edge = UkishimaDockEdge(rawValue: d.string(forKey: "edge") ?? "") ?? .bottom
         autoHide = d.bool(forKey: "autoHide")
         pinned = d.stringArray(forKey: "pinned") ?? Self.defaultPinned
-        screenNumber = d.object(forKey: "screen") as? Int
+        // Through the wrapper: a plain assignment here would already run didSet.
+        _screenNumber = Published(initialValue: d.object(forKey: "screen") as? Int)
     }
 
     func togglePin(_ bundleID: String) {
