@@ -164,46 +164,72 @@ final class UkishimaDockPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// Shows the dock on the main display at the chosen edge.
+/// Shows the dock at the chosen edge: on one display, or on every display.
 @MainActor
 final class UkishimaDockController: NSObject {
     static let shared = UkishimaDockController()
+    /// Stored as the screen choice when the dock shows on every display.
+    static let allScreens = -1
 
-    private var panel: UkishimaDockPanel?
-    private var contentSize = CGSize(width: 400, height: 76)
+    private final class Placement {
+        let panel: UkishimaDockPanel
+        var size = CGSize(width: 400, height: 76)
+        var shown = true
+        var lastNearEdge = Date.distantPast
+        init(panel: UkishimaDockPanel) { self.panel = panel }
+    }
+
+    /// One dock per display number.
+    private var placements: [Int: Placement] = [:]
     private var screenObserver: NSObjectProtocol?
     private var hideTimer: Timer?
-    private var shown = true
-    private var lastNearEdge = Date.distantPast
 
     private static let margin: CGFloat = 8
 
     func start() {
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { UkishimaDockController.shared.place() }
+                MainActor.assumeIsolated { UkishimaDockController.shared.apply() }
             }
         apply()
+    }
+
+    /// The displays that get a dock now.
+    private var screens: [NSScreen] {
+        let all = NSScreen.screens
+        guard let number = UkishimaDockSettings.shared.screenNumber else { return Array(all.prefix(1)) }
+        if number == Self.allScreens { return all }
+        return all.filter { $0.ukishimaNumber == number }.prefix(1).map { $0 }.ifEmpty(Array(all.prefix(1)))
     }
 
     func apply() {
         let settings = UkishimaDockSettings.shared
         guard settings.enabled else {
             hideTimer?.invalidate(); hideTimer = nil
-            panel?.orderOut(nil)
-            panel = nil
+            placements.values.forEach { $0.panel.orderOut(nil) }
+            placements = [:]
             UkishimaSystemDock.restore()
             return
         }
         UkishimaSystemDock.hide()
-        if panel == nil { panel = makePanel() }
-        panel?.contentView = NSHostingView(rootView: UkishimaDockView(edge: settings.edge) { size in
-            UkishimaDockController.shared.resize(size)
-        })
-        shown = true
-        place()
-        panel?.alphaValue = 1
-        panel?.orderFrontRegardless()
+        let targets = screens
+        let wanted = Set(targets.map(\.ukishimaNumber))
+        for (number, placement) in placements where !wanted.contains(number) {
+            placement.panel.orderOut(nil)
+            placements[number] = nil
+        }
+        for screen in targets {
+            let number = screen.ukishimaNumber
+            let placement = placements[number] ?? Placement(panel: makePanel())
+            placements[number] = placement
+            placement.panel.contentView = NSHostingView(rootView: UkishimaDockView(edge: settings.edge) { size in
+                UkishimaDockController.shared.resize(size, screen: number)
+            })
+            placement.shown = true
+            place(number)
+            placement.panel.alphaValue = 1
+            placement.panel.orderFrontRegardless()
+        }
         hideTimer?.invalidate()
         hideTimer = nil
         if settings.autoHide {
@@ -216,7 +242,7 @@ final class UkishimaDockController: NSObject {
     }
 
     private func makePanel() -> UkishimaDockPanel {
-        let panel = UkishimaDockPanel(contentRect: NSRect(origin: .zero, size: contentSize),
+        let panel = UkishimaDockPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 76),
                                       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -229,77 +255,80 @@ final class UkishimaDockController: NSObject {
         return panel
     }
 
-    fileprivate func resize(_ size: CGSize) {
-        guard size.width > 0, size.height > 0, size != contentSize else { return }
-        contentSize = size
-        place()
+    fileprivate func resize(_ size: CGSize, screen number: Int) {
+        guard let placement = placements[number], size.width > 0, size.height > 0, size != placement.size else { return }
+        placement.size = size
+        place(number)
     }
 
-    /// The chosen display while it is connected, else the main display.
-    private var screen: NSScreen? {
-        if let number = UkishimaDockSettings.shared.screenNumber,
-           let match = NSScreen.screens.first(where: { $0.ukishimaNumber == number }) { return match }
-        return NSScreen.screens.first
+    private func screen(_ number: Int) -> NSScreen? {
+        NSScreen.screens.first { $0.ukishimaNumber == number }
     }
 
-    private func frame(visible: Bool) -> NSRect? {
-        guard let screen else { return nil }
+    private func frame(for number: Int, visible: Bool) -> NSRect? {
+        guard let screen = screen(number), let placement = placements[number] else { return nil }
         let area = screen.frame
         let menuBar = area.maxY - screen.visibleFrame.maxY
-        let size = contentSize
-        let inset = visible ? Self.margin : -size.width - 2
+        let size = placement.size
+        let middle = area.minY + (area.height - menuBar) / 2
         switch UkishimaDockSettings.shared.edge {
         case .bottom:
             let y = visible ? area.minY + Self.margin : area.minY - size.height - 2
             return NSRect(x: area.midX - size.width / 2, y: y, width: size.width, height: size.height)
         case .left:
-            let middle = area.minY + (area.height - menuBar) / 2
-            return NSRect(x: area.minX + inset, y: middle - size.height / 2, width: size.width, height: size.height)
+            let x = visible ? area.minX + Self.margin : area.minX - size.width - 2
+            return NSRect(x: x, y: middle - size.height / 2, width: size.width, height: size.height)
         case .right:
-            let middle = area.minY + (area.height - menuBar) / 2
             let x = visible ? area.maxX - size.width - Self.margin : area.maxX + 2
             return NSRect(x: x, y: middle - size.height / 2, width: size.width, height: size.height)
         }
     }
 
-    fileprivate func place() {
-        guard let panel, let target = frame(visible: shown) else { return }
-        panel.setFrame(target, display: true)
+    private func place(_ number: Int) {
+        guard let placement = placements[number], let target = frame(for: number, visible: placement.shown) else { return }
+        placement.panel.setFrame(target, display: true)
     }
 
-    /// With automatic hiding, the dock comes back when the pointer reaches
-    /// its edge and leaves shortly after the pointer moves away.
+    /// With automatic hiding, each dock comes back when the pointer reaches
+    /// its edge of its display and leaves shortly after the pointer moves away.
     private func trackPointer() {
-        guard let panel, let screen else { return }
         let point = NSEvent.mouseLocation
-        let area = screen.frame
-        let atEdge: Bool
-        switch UkishimaDockSettings.shared.edge {
-        case .bottom: atEdge = point.y <= area.minY + 3 && area.minX...area.maxX ~= point.x
-        case .left: atEdge = point.x <= area.minX + 3 && area.minY...area.maxY ~= point.y
-        case .right: atEdge = point.x >= area.maxX - 3 && area.minY...area.maxY ~= point.y
-        }
-        let overDock = shown && panel.frame.insetBy(dx: -8, dy: -8).contains(point)
-        if atEdge || overDock { lastNearEdge = Date() }
-        let wantsShown = Date().timeIntervalSince(lastNearEdge) < 0.6
-        guard wantsShown != shown else { return }
-        shown = wantsShown
-        guard let target = frame(visible: shown) else { return }
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            panel.setFrame(frame(visible: true) ?? target, display: true)
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.15
-                panel.animator().alphaValue = shown ? 1 : 0
+        for (number, placement) in placements {
+            guard let screen = screen(number) else { continue }
+            let area = screen.frame
+            let atEdge: Bool
+            switch UkishimaDockSettings.shared.edge {
+            case .bottom: atEdge = point.y <= area.minY + 3 && area.minX...area.maxX ~= point.x
+            case .left: atEdge = point.x <= area.minX + 3 && area.minY...area.maxY ~= point.y
+            case .right: atEdge = point.x >= area.maxX - 3 && area.minY...area.maxY ~= point.y
             }
-        } else {
-            panel.alphaValue = 1
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = shown ? 0.22 : 0.18
-                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
-                panel.animator().setFrame(target, display: true)
+            let overDock = placement.shown && placement.panel.frame.insetBy(dx: -8, dy: -8).contains(point)
+            if atEdge || overDock { placement.lastNearEdge = Date() }
+            let wantsShown = Date().timeIntervalSince(placement.lastNearEdge) < 0.6
+            guard wantsShown != placement.shown else { continue }
+            placement.shown = wantsShown
+            guard let target = frame(for: number, visible: wantsShown) else { continue }
+            let panel = placement.panel
+            if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                panel.setFrame(frame(for: number, visible: true) ?? target, display: true)
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.15
+                    panel.animator().alphaValue = wantsShown ? 1 : 0
+                }
+            } else {
+                panel.alphaValue = 1
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = wantsShown ? 0.22 : 0.18
+                    context.timingFunction = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
+                    panel.animator().setFrame(target, display: true)
+                }
             }
         }
     }
+}
+
+private extension Array {
+    func ifEmpty(_ fallback: [Element]) -> [Element] { isEmpty ? fallback : self }
 }
 
 /// The Dock submenu in the menu bar menu.
@@ -362,10 +391,17 @@ final class UkishimaDockMenu: NSObject {
             entry.target = self
             entry.representedObject = screen.ukishimaNumber
             let isChosen = chosen == screen.ukishimaNumber
-                || (index == 0 && !connected.contains { $0.ukishimaNumber == chosen })
+                || (index == 0 && chosen != UkishimaDockController.allScreens
+                    && !connected.contains { $0.ukishimaNumber == chosen })
             entry.state = isChosen ? .on : .off
             screenMenu.addItem(entry)
         }
+        screenMenu.addItem(.separator())
+        let everywhere = NSMenuItem(title: "Auf allen Bildschirmen", action: #selector(chooseScreen(_:)), keyEquivalent: "")
+        everywhere.target = self
+        everywhere.representedObject = UkishimaDockController.allScreens
+        everywhere.state = chosen == UkishimaDockController.allScreens ? .on : .off
+        screenMenu.addItem(everywhere)
         screens.submenu = screenMenu
         screens.isEnabled = settings.enabled && connected.count > 1
         menu.addItem(screens)
@@ -391,7 +427,8 @@ final class UkishimaDockMenu: NSObject {
     }
     @objc private func chooseScreen(_ sender: NSMenuItem) {
         guard let number = sender.representedObject as? Int else { return }
-        UkishimaDockSettings.shared.screenNumber = number == NSScreen.screens.first?.ukishimaNumber ? nil : number
+        UkishimaDockSettings.shared.screenNumber =
+            number == UkishimaDockController.allScreens || number != NSScreen.screens.first?.ukishimaNumber ? number : nil
     }
     @objc private func chooseEdge(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let edge = UkishimaDockEdge(rawValue: raw) else { return }
