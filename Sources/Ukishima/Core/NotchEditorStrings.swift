@@ -95,7 +95,7 @@ struct NotchEditorStrings {
         case .scratchpad: return scratchpadSummary
         case .agents: return agentsSummary
         case .watch: return watchSummary
-        case .widgets: return "Installierte Web-Widgets"
+        case .widgets: return "Musik, Widgets, Monat und Termine"
         }
     }
 }

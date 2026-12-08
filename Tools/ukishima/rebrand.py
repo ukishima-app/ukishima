@@ -193,9 +193,10 @@ def main():
     # Widgets page in the island.
     ui = os.path.join(dst, "Sources", "Ukishima")
     patch(os.path.join(ui, "Services", "Notch", "NotchSupport.swift"), [
-        (r"(case controls, mixer, music, clipboard, captures, files, system, tools, calendar, notifications, timer, camera, downloads, scratchpad, agents, watch)\n",
-         r"\1, widgets\n"),
-        (r'(        case \.watch: return "eye"\n)', r'\1        case .widgets: return "square.grid.2x2"\n'),
+        # The overview leads the pages, so a new install opens on it.
+        (r"case (controls, mixer, music, clipboard, captures, files, system, tools, calendar, notifications, timer, camera, downloads, scratchpad, agents, watch)\n",
+         r"case widgets, \1\n"),
+        (r'(        case \.watch: return "eye"\n)', r'\1        case .widgets: return "house"\n'),
         (r'(        case \.watch: return "o"\n)', r'\1        case .widgets: return "u"\n'),
         (r"(        case \.watch: return AppFeature\.notchWatch\.isAvailable\(in: defaults\)\n)",
          r"\1        case .widgets: return true\n"),
@@ -205,15 +206,15 @@ def main():
         (r"(            case \.watch: NotchWatchView\(size: pageSize\)\n)",
          r"\1            case .widgets: NotchWidgetsView(size: pageSize)\n"),
         (r"(        case \.watch: return FeatureStrings\.notchWatch\(language\)\.title\n)",
-         r'\1        case .widgets: return "Widgets"\n'),
+         r'\1        case .widgets: return "Übersicht"\n'),
     ])
     patch(os.path.join(ui, "UI", "Settings", "NotchContentEditor.swift"), [
         (r"(        case \.watch: NotchWatchView\(size: size\)\n)",
-         r'\1        case .widgets: NotchEmptyView(symbol: NotchModule.widgets.symbol, message: "Installierte Web-Widgets")\n'),
+         r'\1        case .widgets: NotchEmptyView(symbol: NotchModule.widgets.symbol, message: "Musik, Widgets, Monat und Termine")\n'),
         (r"(        case \.watch: return \.purple\n)", r"\1        case .widgets: return .indigo\n"),
     ])
     patch(os.path.join(ui, "Core", "NotchEditorStrings.swift"), [
-        (r"(        case \.watch: return watchSummary\n)", r'\1        case .widgets: return "Installierte Web-Widgets"\n'),
+        (r"(        case \.watch: return watchSummary\n)", r'\1        case .widgets: return "Musik, Widgets, Monat und Termine"\n'),
     ])
     patch(os.path.join(ui, "UI", "Settings", "NotchSettings.swift"), [
         (r"(        case \.mixer, \.system, \.tools:\n\s+EmptyView\(\)\n)",

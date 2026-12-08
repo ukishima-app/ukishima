@@ -5,57 +5,77 @@ import AppKit
 import SwiftUI
 import WebKit
 
-/// The island's Widgets page: installed web widgets side by side, each in
-/// its own sealed web view.
+/// The island's overview page: the song that is playing, the installed web
+/// widgets, the month and the next events, side by side at one height.
 struct NotchWidgetsView: View {
     let size: CGSize
     @ObservedObject private var store = UkishimaWidgetStore.shared
 
-    private static let spacing: CGFloat = 8
+    private static let spacing: CGFloat = 10
+
+    private enum Item: Identifiable {
+        case music, web(UkishimaWidget), month, agenda
+
+        var id: String {
+            switch self {
+            case .music: return "music"
+            case .web(let widget): return "web.\(widget.id)"
+            case .month: return "month"
+            case .agenda: return "agenda"
+            }
+        }
+
+        var aspect: CGFloat {
+            switch self {
+            case .music: return 2.0
+            case .web(let widget): return widget.manifest.size.aspect
+            case .month: return 1.1
+            case .agenda: return 1.55
+            }
+        }
+    }
+
+    private var items: [Item] {
+        [.music] + store.widgets.map(Item.web) + [.month, .agenda]
+    }
 
     var body: some View {
-        Group {
-            if store.widgets.isEmpty {
-                NotchEmptyView(symbol: NotchModule.widgets.symbol, message: emptyMessage) {
-                    NotchPillButton(title: "Widget-Ordner öffnen", prominent: true) { store.openFolder() }
-                }
-            } else {
-                let height = cardHeight
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Self.spacing) {
-                        ForEach(store.widgets) { widget in
-                            card(widget, height: height)
-                        }
-                    }
-                    .frame(minWidth: size.width, minHeight: size.height)
+        let items = items
+        let height = cardHeight(items)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Self.spacing) {
+                ForEach(items) { item in
+                    card(item, height: height)
+                        .frame(width: (height * item.aspect).rounded(), height: height)
+                        .clipShape(RoundedRectangle(cornerRadius: UkishimaCardStyle.radius, style: .continuous))
                 }
             }
+            .frame(minWidth: size.width, minHeight: size.height, alignment: .leading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { store.reload() }
     }
 
-    private var emptyMessage: String {
-        if let problem = store.problems.first { return problem }
-        return "Noch keine Widgets installiert. Öffne eine .jbwidget-Datei per Doppelklick oder kopiere einen Widget-Ordner hierher."
-    }
-
-    /// One height for every card, so they share a line and all fit side by
-    /// side. Only when even the minimum does not fit does the row scroll.
-    private var cardHeight: CGFloat {
-        let widths = store.widgets.reduce(CGFloat(0)) { $0 + $1.manifest.size.aspect }
-        let gaps = Self.spacing * CGFloat(max(0, store.widgets.count - 1))
+    /// One height for every card, so they share a line and fit side by side.
+    /// Only when even the minimum does not fit does the row scroll.
+    private func cardHeight(_ items: [Item]) -> CGFloat {
+        let widths = items.reduce(CGFloat(0)) { $0 + $1.aspect }
+        let gaps = Self.spacing * CGFloat(max(0, items.count - 1))
         let fitting = (size.width - gaps) / max(1, widths)
-        return max(40, min(size.height, fitting))
+        return max(96, min(size.height, fitting)).rounded(.down)
     }
 
-    private func card(_ widget: UkishimaWidget, height: CGFloat) -> some View {
-        UkishimaWidgetWebView(widget: widget)
-            .id("\(widget.id)|\(widget.manifest.version ?? "")|\(store.settingsRevision)")
-            .frame(width: height * widget.manifest.size.aspect, height: height)
-            .background(Color.white.opacity(0.06))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .accessibilityLabel(widget.manifest.name)
+    @ViewBuilder private func card(_ item: Item, height: CGFloat) -> some View {
+        switch item {
+        case .music: UkishimaMusicCard()
+        case .month: UkishimaMonthCard()
+        case .agenda: UkishimaAgendaCard()
+        case .web(let widget):
+            UkishimaWidgetWebView(widget: widget)
+                .id("\(widget.id)|\(widget.manifest.version ?? "")|\(store.settingsRevision)")
+                .background(UkishimaCardStyle.fill)
+                .accessibilityLabel(widget.manifest.name)
+        }
     }
 }
 

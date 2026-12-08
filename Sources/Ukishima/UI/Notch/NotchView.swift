@@ -820,7 +820,7 @@ extension NotchModule: PanelOrderItem {
         case .scratchpad: return FeatureStrings.scratchpad(language).pageTitle
         case .agents: return FeatureStrings.notchAgents(language).title
         case .watch: return FeatureStrings.notchWatch(language).title
-        case .widgets: return "Widgets"
+        case .widgets: return "Übersicht"
         }
     }
 }
