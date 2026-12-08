@@ -112,6 +112,9 @@ struct UkishimaDockView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Which way the last page change went: 1 forward, -1 back.
     @State private var pageDirection = 1
+    /// The size while a divider is being dragged; saved when the drag ends.
+    @State private var liveIcon: CGFloat?
+    @State private var dragStart: (icon: CGFloat, pointer: NSPoint)?
 
     private var vertical: Bool { edge.isVertical }
 
@@ -119,7 +122,7 @@ struct UkishimaDockView: View {
         // Pinned apps and folders first, then the other running apps, as in the system dock.
         let look = settings.display(display)
         let entries = look.showsApps ? apps.pinned + apps.others.map(UkishimaDockEntry.app) : []
-        let plan = DockPlan.make(vertical: vertical, maxLength: maxLength, icon: look.size.icon,
+        let plan = DockPlan.make(vertical: vertical, maxLength: maxLength, icon: liveIcon ?? look.icon,
                                  apps: look.showsApps, pinned: entries.count,
                                  minimized: look.showsApps ? windows.minimized.count : 0,
                                  pages: look.showsWidgets ? visiblePages : [],
@@ -349,11 +352,45 @@ struct UkishimaDockView: View {
         }
     }
 
+    /// The line between groups; dragging it makes the whole dock taller or
+    /// shorter, as in the system dock.
     private func divider(_ icon: CGFloat) -> some View {
         Rectangle().fill(Color.white.opacity(0.22))
             .frame(width: vertical ? icon * 0.7 : 1, height: vertical ? 1 : icon * 0.75)
+            .overlay {
+                Color.clear
+                    .frame(width: vertical ? icon * 0.9 : 14, height: vertical ? 14 : icon)
+                    .contentShape(Rectangle())
+                    .onHover { inside in
+                        if inside { (vertical ? NSCursor.resizeLeftRight : NSCursor.resizeUpDown).push() } else { NSCursor.pop() }
+                    }
+                    .gesture(DragGesture(minimumDistance: 1).onChanged { _ in resize() }.onEnded { _ in endResize() })
+            }
             .padding(vertical ? .vertical : .bottom, vertical ? 0 : 8 + icon * 0.125)
             .accessibilityHidden(true)
+    }
+
+    /// Follows the pointer on the screen, not in the window, which grows with the dock.
+    private func resize() {
+        let pointer = NSEvent.mouseLocation
+        let start = dragStart ?? (liveIcon ?? settings.display(display).icon, pointer)
+        if dragStart == nil { dragStart = start }
+        let delta: CGFloat
+        switch edge {
+        case .bottom: delta = pointer.y - start.pointer.y
+        case .left: delta = pointer.x - start.pointer.x
+        case .right: delta = start.pointer.x - pointer.x
+        }
+        let range = UkishimaDockSize.iconRange
+        liveIcon = min(max(start.icon + delta * 0.6, range.lowerBound), range.upperBound).rounded()
+    }
+
+    private func endResize() {
+        if let size = liveIcon {
+            settings.update(display) { $0.iconSize = Double(size) }
+        }
+        liveIcon = nil
+        dragStart = nil
     }
 }
 

@@ -20,23 +20,31 @@ enum UkishimaDockEdge: String, CaseIterable, Identifiable, Codable {
 }
 
 enum UkishimaDockSize: String, CaseIterable, Identifiable, Codable {
-    case small, medium, large
+    case xsmall, small, medium, large, xlarge, xxlarge
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .xsmall: return "Sehr klein"
         case .small: return "Klein"
         case .medium: return "Mittel"
         case .large: return "Groß"
+        case .xlarge: return "Sehr groß"
+        case .xxlarge: return "Riesig"
         }
     }
     /// Height of an app icon, and of every widget in a horizontal dock.
     var icon: CGFloat {
         switch self {
+        case .xsmall: return 36
         case .small: return 44
         case .medium: return 56
         case .large: return 72
+        case .xlarge: return 88
+        case .xxlarge: return 104
         }
     }
+    /// The range a drag on the dock's divider can reach.
+    static let iconRange: ClosedRange<CGFloat> = 32...120
 }
 
 enum UkishimaDockWidth: String, CaseIterable, Identifiable {
@@ -79,6 +87,9 @@ struct UkishimaDockDisplay: Codable, Equatable {
     var shown: Bool
     var edge: UkishimaDockEdge
     var size: UkishimaDockSize
+    /// A size dragged at the divider; nil while one of the fixed sizes applies.
+    var iconSize: Double?
+    var icon: CGFloat { iconSize.map { CGFloat($0) } ?? size.icon }
     /// Missing in looks saved before there was a choice: both.
     var contentChoice: UkishimaDockContent?
     var content: UkishimaDockContent {
@@ -768,9 +779,13 @@ final class UkishimaDockMenu: NSObject {
             let entry = NSMenuItem(title: size.title, action: #selector(chooseSize(_:)), keyEquivalent: "")
             entry.target = self
             entry.representedObject = [id, size.rawValue]
-            entry.state = look.size == size ? .on : .off
+            entry.state = look.iconSize == nil && look.size == size ? .on : .off
             sizeMenu.addItem(entry)
         }
+        sizeMenu.addItem(.separator())
+        let hint = NSMenuItem(title: "Stufenlos: am Trennstrich im Dock ziehen", action: nil, keyEquivalent: "")
+        hint.isEnabled = false
+        sizeMenu.addItem(hint)
         sizes.submenu = sizeMenu
         sizes.isEnabled = active
         items.append(sizes)
@@ -815,7 +830,7 @@ final class UkishimaDockMenu: NSObject {
     @objc private func chooseSize(_ sender: NSMenuItem) {
         guard let pair = sender.representedObject as? [String], pair.count == 2,
               let size = UkishimaDockSize(rawValue: pair[1]) else { return }
-        UkishimaDockSettings.shared.update(pair[0]) { $0.size = size }
+        UkishimaDockSettings.shared.update(pair[0]) { $0.size = size; $0.iconSize = nil }
     }
     @objc private func toggleWidget(_ sender: NSMenuItem) {
         guard let pair = sender.representedObject as? [String], pair.count == 2 else { return }
