@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  body { height: 100vh; display: flex; flex-direction: column; justify-content: center; padding: 0 16px; box-sizing: border-box; gap: 4px;
+         opacity: 0; transition: opacity 150ms ease-out; }
+  body.ready { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { body { transition: none; } }
+  .label { font-size: 13px; line-height: 16px; height: 16px; color: rgba(255, 255, 255, 0.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .value { transform-origin: left center; font-size: 40px; font-weight: 600; line-height: 44px; height: 44px; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .value { transition: transform 160ms ease-out; cursor: default; }
+  body:active .value { transform: scale(0.97); }
+  @media (prefers-reduced-motion: reduce) { .value { transition: none; } body:active .value { transform: none; } }
+</style>
+</head>
+<body>
+  <div id="date" class="label"></div>
+  <div id="time" class="value">--:--</div>
+  <div id="track" class="label"></div>
+<script>
+  requestAnimationFrame(() => document.body.classList.add('ready'));
+  let seconds = false;
+  const time = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const timeWithSeconds = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const date = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  function tick() {
+    const now = new Date();
+    document.getElementById('time').textContent = (seconds ? timeWithSeconds : time).format(now);
+    document.getElementById('date').textContent = date.format(now);
+  }
+
+  async function track() {
+    try {
+      const playing = await host.media.nowPlaying();
+      const text = playing && playing.title ? '♪ ' + [playing.title, playing.artist].filter(Boolean).join(' · ') : '';
+      document.getElementById('track').textContent = text;
+    } catch (error) {
+      document.getElementById('track').textContent = '';
+    }
+  }
+
+  // A click switches the seconds on or off; host.storage keeps the choice.
+  document.body.addEventListener('click', async () => {
+    seconds = !seconds;
+    await host.storage.set('seconds', seconds);
+    tick();
+  });
+
+  (async () => {
+    seconds = (await host.storage.get('seconds')) === true;
+    tick();
+    track();
+    setInterval(tick, 1000);
+    setInterval(track, 5000);
+  })();
+</script>
+</body>
+</html>

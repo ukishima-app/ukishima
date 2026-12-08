@@ -1,0 +1,15 @@
+Ukishima
+Copyright (C) 2026 Jakob Benkner, jblab.de
+
+Ukishima ist eine veränderte Fassung von Vorssaint
+(https://github.com/vorssaint/vorssaint-utils), Stand Version 3.4.6,
+Commit d24527c.
+Copyright (C) 2026 Vorssaint
+
+Beide stehen unter der GNU General Public License, Version 3 oder später.
+Den vollständigen Lizenztext enthält die Datei LICENSE.
+
+Änderungen gegenüber dem Original: neuer Name, neue Bundle-ID, eigenes
+Icon und eigene Links; Online-Dienste des Originals (Feedback, Upload von
+Bildschirmfotos) sind abgeschaltet. Name, Logo und Gestaltung von Vorssaint
+werden nicht verwendet; Ukishima ist kein offizieller Vorssaint-Build.

@@ -1,0 +1,40 @@
+{
+  "fill": {
+    "solid": "srgb:0.75294,0.22353,0.16863,1.00000"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "fill": {
+            "solid": "srgb:0.98431,0.96863,0.94118,1.00000"
+          },
+          "hidden": false,
+          "image-name": "ukishima-brandmark.svg",
+          "name": "Ukishima-BrandMark",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "name": "Assets",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.3
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

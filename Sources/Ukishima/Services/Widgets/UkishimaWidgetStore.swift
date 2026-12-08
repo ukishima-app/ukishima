@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Jakob Benkner
+
+import AppKit
+import Foundation
+
+/// The manifest.json at the root of every widget folder.
+struct UkishimaWidgetManifest: Codable, Equatable {
+    let id: String
+    let name: String
+    var version: String?
+    var entry: String?
+    var sizes: [String]?
+    var permissions: [String]?
+    var settings: [UkishimaWidgetSetting]?
+    /// One or two sentences for Ichiba.
+    var description: String?
+    /// Where the widget fits: "notch", "desktop". Notch only when missing.
+    var places: [String]?
+    /// Three sample lines (label, value, label) for Ichiba's preview.
+    var preview: [String]?
+    /// What changed in this version, for Ichiba.
+    var changes: String?
+
+    var entryFile: String { entry ?? "index.html" }
+
+    /// The first size the widget lists; medium when it lists none.
+    var size: UkishimaWidgetSize { UkishimaWidgetSize(rawValue: sizes?.first ?? "") ?? .medium }
+
+    /// Hosts from "network:<host>" permissions. Everything else stays blocked.
+    var networkHosts: [String] {
+        (permissions ?? []).compactMap { permission in
+            permission.hasPrefix("network:") ? String(permission.dropFirst("network:".count)) : nil
+        }
+    }
+
+    func allows(_ permission: String) -> Bool {
+        (permissions ?? []).contains(permission)
+    }
+}
+
+/// A value the user sets for a widget in Ukishima's settings.
+struct UkishimaWidgetSetting: Codable, Equatable, Identifiable {
+    enum Kind: String, Codable {
+        case text, choice, toggle
+    }
+
+    let key: String
+    let label: String
+    let type: Kind
+    var options: [String]?
+    var defaultValue: UkishimaWidgetSettingValue?
+    /// Example text shown in an empty text field.
+    var placeholder: String?
+
+    var id: String { key }
+
+    enum CodingKeys: String, CodingKey {
+        case key, label, type, options, placeholder
+        case defaultValue = "default"
+    }
+}
+
+/// Text for text and choice settings, a flag for toggles.
+enum UkishimaWidgetSettingValue: Codable, Equatable {
+    case text(String)
+    case flag(Bool)
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let flag = try? container.decode(Bool.self) {
+            self = .flag(flag)
+        } else {
+            self = .text(try container.decode(String.self))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .text(let text): try container.encode(text)
+        case .flag(let flag): try container.encode(flag)
+        }
+    }
+
+    var json: Any {
+        switch self {
+        case .text(let text): return text
+        case .flag(let flag): return flag
+        }
+    }
+
+    var text: String {
+        switch self {
+        case .text(let text): return text
+        case .flag(let flag): return flag ? "true" : "false"
+        }
+    }
+
+    var flag: Bool {
+        switch self {
+        case .text(let text): return text == "true"
+        case .flag(let flag): return flag
+        }
+    }
+}
+
+/// Fixed sizes keep widgets side by side on one line.
+enum UkishimaWidgetSize: String {
+    case small, medium, large
+
+    /// Width as a multiple of the page height.
+    var aspect: CGFloat {
+        switch self {
+        case .small: return 1
+        case .medium: return 2
+        case .large: return 3
+        }
+    }
+}
+
+struct UkishimaWidget: Identifiable, Equatable {
+    let manifest: UkishimaWidgetManifest
+    let folder: URL
+
+    var id: String { manifest.id }
+    var entryURL: URL { folder.appendingPathComponent(manifest.entryFile).standardizedFileURL }
+}
+
+/// Reads installed widgets from ~/Library/Application Support/Ukishima/Widgets.
+final class UkishimaWidgetStore: ObservableObject {
+    static let shared = UkishimaWidgetStore()
+
+    @Published private(set) var widgets: [UkishimaWidget] = []
+    /// One line per folder that could not be loaded, for the empty state.
+    @Published private(set) var problems: [String] = []
+    /// Bumped whenever a setting changes, so open widgets reload with it.
+    @Published private(set) var settingsRevision = 0
+
+    /// Widget storage and settings, apart from the app's own preferences.
+    static let defaults = UserDefaults(suiteName: "de.jblab.ukishima.widgets") ?? .standard
+
+    static var folder: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("Ukishima", isDirectory: true)
+            .appendingPathComponent("Widgets", isDirectory: true)
+    }
+
+    private init() {
+        reload()
+    }
+
+    func reload() {
+        let fileManager = FileManager.default
+        try? fileManager.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+        let entries = (try? fileManager.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil,
+                                                             options: [.skipsHiddenFiles])) ?? []
+        var found: [UkishimaWidget] = []
+        var issues: [String] = []
+        for directory in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            let manifestURL = directory.appendingPathComponent("manifest.json")
+            guard fileManager.fileExists(atPath: manifestURL.path) else { continue }
+            guard let data = try? Data(contentsOf: manifestURL),
+                  let manifest = try? JSONDecoder().decode(UkishimaWidgetManifest.self, from: data) else {
+                issues.append("\(directory.lastPathComponent): manifest.json ist ungültig")
+                continue
+            }
+            let widget = UkishimaWidget(manifest: manifest, folder: directory.standardizedFileURL)
+            // The entry must stay inside its own folder.
+            guard widget.entryURL.path.hasPrefix(widget.folder.path + "/"),
+                  fileManager.fileExists(atPath: widget.entryURL.path) else {
+                issues.append("\(directory.lastPathComponent): \(manifest.entryFile) fehlt")
+                continue
+            }
+            guard !found.contains(where: { $0.id == widget.id }) else {
+                issues.append("\(directory.lastPathComponent): ID \(widget.id) ist doppelt")
+                continue
+            }
+            found.append(widget)
+        }
+        if widgets != found { widgets = found }
+        if problems != issues { problems = issues }
+    }
+
+    private func settingKey(_ widget: UkishimaWidget, _ setting: UkishimaWidgetSetting) -> String {
+        "settings.\(widget.id).\(setting.key)"
+    }
+
+    /// The stored value, else the manifest's default, else empty.
+    func value(of setting: UkishimaWidgetSetting, for widget: UkishimaWidget) -> UkishimaWidgetSettingValue {
+        let stored = Self.defaults.object(forKey: settingKey(widget, setting))
+        if let flag = stored as? Bool { return .flag(flag) }
+        if let text = stored as? String { return .text(text) }
+        if let fallback = setting.defaultValue { return fallback }
+        switch setting.type {
+        case .toggle: return .flag(false)
+        case .choice: return .text(setting.options?.first ?? "")
+        case .text: return .text("")
+        }
+    }
+
+    func setValue(_ value: UkishimaWidgetSettingValue, of setting: UkishimaWidgetSetting, for widget: UkishimaWidget) {
+        guard value != self.value(of: setting, for: widget) else { return }
+        switch value {
+        case .text(let text): Self.defaults.set(text, forKey: settingKey(widget, setting))
+        case .flag(let flag): Self.defaults.set(flag, forKey: settingKey(widget, setting))
+        }
+        settingsRevision += 1
+    }
+
+    /// Removes everything the widget stored: its settings and host.storage values.
+    func forgetData(of id: String) {
+        let prefixes = ["settings.\(id).", "\(id)."]
+        for key in Self.defaults.dictionaryRepresentation().keys where prefixes.contains(where: { key.hasPrefix($0) }) {
+            Self.defaults.removeObject(forKey: key)
+        }
+        settingsRevision += 1
+    }
+
+    func openFolder() {
+        reload()
+        NSWorkspace.shared.open(Self.folder)
+    }
+}

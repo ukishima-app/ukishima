@@ -1,0 +1,33 @@
+{
+  "id": "de.jblab.widgets.wetter",
+  "name": "Wetter",
+  "version": "1.1.1",
+  "entry": "index.html",
+  "sizes": [
+    "medium"
+  ],
+  "permissions": [
+    "network:api.open-meteo.com",
+    "network:geocoding-api.open-meteo.com"
+  ],
+  "settings": [
+    {
+      "key": "ort",
+      "label": "Ort",
+      "type": "text",
+      "default": "Berlin",
+      "placeholder": "z. B. Hamburg"
+    }
+  ],
+  "description": "Temperatur, Wetterlage sowie Höchst- und Tiefstwert für deinen Ort. Die Daten kommen von Open-Meteo und werden alle 15 Minuten neu geladen.",
+  "places": [
+    "notch",
+    "desktop"
+  ],
+  "preview": [
+    "Berlin",
+    "6°",
+    "Nieselregen · H 7° · T 0°"
+  ],
+  "changes": "Ort frei wählbar, mit Beispiel im leeren Feld."
+}
