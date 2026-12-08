@@ -4,9 +4,50 @@
 import AppKit
 import SwiftUI
 
+/// Files whose name matches the search, from Spotlight, in the home folder.
+@MainActor
+final class UkishimaLauncherFileSearch: ObservableObject {
+    @Published private(set) var results: [URL] = []
+    private let query = NSMetadataQuery()
+    private var observer: NSObjectProtocol?
+
+    init() {
+        query.searchScopes = [NSMetadataQueryUserHomeScope]
+        query.sortDescriptors = [NSSortDescriptor(key: NSMetadataItemFSContentChangeDateKey, ascending: false)]
+        observer = NotificationCenter.default.addObserver(forName: .NSMetadataQueryDidFinishGathering,
+                                                          object: query, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.collect() }
+        }
+    }
+
+    deinit {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    func search(_ text: String) {
+        query.stop()
+        let term = text.trimmingCharacters(in: .whitespaces)
+        guard term.count >= 2, UkishimaCalculator.evaluate(term) == nil else { results = []; return }
+        query.predicate = NSPredicate(format: "%K CONTAINS[cd] %@ AND %K != 'com.apple.application-bundle'",
+                                      NSMetadataItemFSNameKey, term, NSMetadataItemContentTypeKey)
+        query.start()
+    }
+
+    private func collect() {
+        query.disableUpdates()
+        defer { query.enableUpdates() }
+        let count = min(query.resultCount, 6)
+        results = (0..<count).compactMap { index in
+            (query.result(at: index) as? NSMetadataItem)?.value(forAttribute: NSMetadataItemPathKey) as? String
+        }.map { URL(fileURLWithPath: $0) }
+        query.stop()
+    }
+}
+
 struct UkishimaLauncherView: View {
     let items: [UkishimaLauncherItem]
     let onClose: () -> Void
+    @StateObject private var files = UkishimaLauncherFileSearch()
 
     @State private var query = ""
     @State private var selection = 0
@@ -59,13 +100,18 @@ struct UkishimaLauncherView: View {
                 grid
             }
             .padding(.top, 72)
+            .padding(.bottom, 40)
             .padding(.horizontal, 40)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
         .onAppear { searchFocused = true }
-        .onChange(of: query) { selection = 0; folder = nil }
+        .onChange(of: query) {
+            selection = 0
+            folder = nil
+            files.search(query)
+        }
     }
 
     private var searchField: some View {
@@ -113,20 +159,61 @@ struct UkishimaLauncherView: View {
     private var grid: some View {
         let entries = shown
         return ScrollView {
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(110), spacing: 48), count: Self.columns), spacing: 32) {
-                ForEach(Array(entries.enumerated()), id: \.element.id) { index, item in
-                    tile(item, selected: index == selection)
+            VStack(spacing: 32) {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(110), spacing: 48), count: Self.columns), spacing: 32) {
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, item in
+                        tile(item, selected: index == selection)
+                    }
                 }
+                if searching, folder == nil, !files.results.isEmpty { fileList }
             }
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.never)
         .overlay {
-            if entries.isEmpty, result == nil {
+            if entries.isEmpty, result == nil, files.results.isEmpty {
                 Text("Keine App gefunden").font(.system(size: 15, weight: .medium)).foregroundStyle(.white.opacity(0.7))
             }
         }
+    }
+
+    private var fileList: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Dateien").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+                .padding(.horizontal, 12)
+            ForEach(files.results, id: \.self) { url in
+                Button {
+                    NSWorkspace.shared.open(url)
+                    onClose()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 32, height: 32)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(url.lastPathComponent).font(.system(size: 14, weight: .semibold))
+                            Text(url.deletingLastPathComponent().path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+                                .font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.7))
+                        }
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: 48)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(UkishimaLauncherPressStyle())
+                .contextMenu {
+                    Button("Im Finder zeigen") {
+                        NSWorkspace.shared.activateFileViewerSelecting([url])
+                        onClose()
+                    }
+                }
+            }
+        }
+        .frame(width: 560)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.08)))
     }
 
     private func tile(_ item: UkishimaLauncherItem, selected: Bool) -> some View {
