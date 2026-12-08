@@ -355,7 +355,7 @@ private func dockMenuIcon(_ app: UkishimaDockApp) -> NSImage {
     return image
 }
 
-/// A folder of apps: a click lists them, an app dropped on it joins it.
+/// A folder of apps: a click opens it as a grid, an app dropped on it joins it.
 private struct UkishimaDockFolderButton: View {
     let folder: UkishimaDockFolder
     let apps: [UkishimaDockApp]
@@ -364,22 +364,8 @@ private struct UkishimaDockFolderButton: View {
     @State private var targeted = false
 
     var body: some View {
-        Menu {
-            Text(folder.name)
-            ForEach(apps) { app in
-                Button { UkishimaDockApps.shared.open(app) } label: {
-                    Label { Text(app.name) } icon: { Image(nsImage: dockMenuIcon(app)) }
-                }
-            }
-            Divider()
-            Menu("Aus dem Ordner nehmen") {
-                ForEach(apps) { app in
-                    Button(app.name) { UkishimaDockSettings.shared.takeOut(app.bundleID, fromFolder: folder.id) }
-                }
-            }
-            Button("Umbenennen …") { UkishimaDockSettings.shared.askToRename(folder: folder.id) }
-            Button("Ordner auflösen") { UkishimaDockSettings.shared.dissolve(folder: folder.id) }
-            Button("Ordner aus dem Dock entfernen") { UkishimaDockSettings.shared.remove(folder: folder.id) }
+        Button {
+            UkishimaDockFolderPanel.shared.toggle(folder, apps: apps, edge: edge)
         } label: {
             let mini = (icon - 20) / 2
             LazyVGrid(columns: [GridItem(.fixed(mini), spacing: 4), GridItem(.fixed(mini), spacing: 4)], spacing: 4) {
@@ -390,13 +376,17 @@ private struct UkishimaDockFolderButton: View {
             .frame(width: icon, height: icon)
             .background(RoundedRectangle(cornerRadius: icon * 0.25, style: .continuous)
                 .fill(Color.white.opacity(targeted ? 0.2 : 0.08)))
+            .contentShape(Rectangle())
         }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .buttonStyle(.plain)
-        .fixedSize()
+        .buttonStyle(DockPressStyle())
         .help(folder.name)
         .accessibilityLabel("Ordner \(folder.name), \(apps.count) Apps")
+        .contextMenu {
+            Button("Umbenennen …") { UkishimaDockSettings.shared.askToRename(folder: folder.id) }
+            Button("Ordner auflösen") { UkishimaDockSettings.shared.dissolve(folder: folder.id) }
+            Divider()
+            Button("Ordner aus dem Dock entfernen") { UkishimaDockSettings.shared.remove(folder: folder.id) }
+        }
         .dropDestination(for: URL.self) { urls, _ in
             let ids = urls.compactMap(UkishimaDockSettings.bundleID(ofAppAt:))
             UkishimaDockSettings.shared.add(ids, toFolder: folder.id)
