@@ -6,7 +6,7 @@ import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum UkishimaDockEdge: String, CaseIterable, Identifiable {
+enum UkishimaDockEdge: String, CaseIterable, Identifiable, Codable {
     case bottom, left, right
     var id: String { rawValue }
     var title: String {
@@ -19,7 +19,7 @@ enum UkishimaDockEdge: String, CaseIterable, Identifiable {
     var isVertical: Bool { self != .bottom }
 }
 
-enum UkishimaDockSize: String, CaseIterable, Identifiable {
+enum UkishimaDockSize: String, CaseIterable, Identifiable, Codable {
     case small, medium, large
     var id: String { rawValue }
     var title: String {
@@ -62,6 +62,45 @@ struct UkishimaDockFolder: Codable, Identifiable, Equatable {
     static let prefix = "folder:"
 }
 
+/// What a display's dock holds.
+enum UkishimaDockContent: String, CaseIterable, Codable {
+    case mixed, apps, widgets
+    var title: String {
+        switch self {
+        case .mixed: return "Apps und Widgets"
+        case .apps: return "Nur Apps"
+        case .widgets: return "Nur Widgets"
+        }
+    }
+}
+
+/// How the dock looks on one display.
+struct UkishimaDockDisplay: Codable, Equatable {
+    var shown: Bool
+    var edge: UkishimaDockEdge
+    var size: UkishimaDockSize
+    /// Missing in looks saved before there was a choice: both.
+    var contentChoice: UkishimaDockContent?
+    var content: UkishimaDockContent {
+        get { contentChoice ?? .mixed }
+        set { contentChoice = newValue }
+    }
+    var showsApps: Bool { content != .widgets }
+    var showsWidgets: Bool { content != .apps }
+    /// Widget pages, each with its widgets in the order they show: clock,
+    /// agenda, music, timer, or "web.<id>" for an installed web widget.
+    var widgetPages: [[String]]
+
+    var widgets: [String] { widgetPages.flatMap { $0 } }
+    func page(of widget: String) -> Int? { widgetPages.firstIndex { $0.contains(widget) } }
+
+    /// Empty pages go; at least one page stays.
+    mutating func tidy() {
+        let kept = widgetPages.filter { !$0.isEmpty }
+        widgetPages = kept.isEmpty ? [[]] : kept
+    }
+}
+
 /// Dock preferences, kept apart from the app's own preferences.
 @MainActor
 final class UkishimaDockSettings: ObservableObject {
@@ -73,9 +112,6 @@ final class UkishimaDockSettings: ObservableObject {
     @Published var enabled: Bool {
         didSet { Self.defaults.set(enabled, forKey: "enabled"); UkishimaDockController.shared.apply() }
     }
-    @Published var edge: UkishimaDockEdge {
-        didSet { Self.defaults.set(edge.rawValue, forKey: "edge"); UkishimaDockController.shared.apply() }
-    }
     @Published var autoHide: Bool {
         didSet { Self.defaults.set(autoHide, forKey: "autoHide"); UkishimaDockController.shared.apply() }
     }
@@ -86,42 +122,113 @@ final class UkishimaDockSettings: ObservableObject {
     @Published var folders: [UkishimaDockFolder] {
         didSet { Self.defaults.set(try? JSONEncoder().encode(folders), forKey: "folders") }
     }
-    @Published var size: UkishimaDockSize {
-        didSet { Self.defaults.set(size.rawValue, forKey: "size") }
+    /// Every set of connected displays gets its own look per display: the
+    /// office with three, the laptop alone, home with an ultrawide. Keyed by
+    /// the setup, then by the display.
+    @Published private(set) var setups: [String: [String: UkishimaDockDisplay]] {
+        didSet { Self.defaults.set(try? JSONEncoder().encode(setups), forKey: "setups") }
     }
-    /// Widget pages, each with its widgets in the order they show: clock,
-    /// agenda, music, timer, or "web.<id>" for an installed web widget.
-    @Published var widgetPages: [[String]] {
-        didSet { Self.defaults.set(widgetPages, forKey: "widgetPages") }
+    /// The last look of each display, whatever the setup: a known display
+    /// keeps it when it joins a new setup.
+    private var lastLook: [String: UkishimaDockDisplay] {
+        didSet { Self.defaults.set(try? JSONEncoder().encode(lastLook), forKey: "lastLook") }
     }
-    /// The page the dock shows now.
-    @Published var widgetPage = 0
-    /// Every widget in the dock, on any page.
-    var widgets: [String] { widgetPages.flatMap { $0 } }
+    /// Where a display without a look of its own starts: the settings from
+    /// before there were setups.
+    private let template: UkishimaDockDisplay
+    private let legacyScreen: Int?
+    /// The widget page each display shows now.
+    @Published var widgetPage: [String: Int] = [:]
     @Published var widths: [String: String] {
         didSet { Self.defaults.set(widths, forKey: "widths") }
     }
     static let builtInWidgets: [(id: String, title: String)] = [
         ("clock", "Uhr"), ("agenda", "Nächster Termin"), ("music", "Musik"), ("timer", "Fokus-Timer"),
     ]
-    /// The display the dock shows on; nil is the main display.
-    @Published var screenNumber: Int? {
-        didSet { Self.defaults.set(screenNumber, forKey: "screen"); UkishimaDockController.shared.apply() }
-    }
 
     private init() {
         let d = Self.defaults
         enabled = d.bool(forKey: "enabled")
-        edge = UkishimaDockEdge(rawValue: d.string(forKey: "edge") ?? "") ?? .bottom
         autoHide = d.bool(forKey: "autoHide")
         pinned = d.stringArray(forKey: "pinned") ?? Self.defaultPinned
         folders = d.data(forKey: "folders").flatMap { try? JSONDecoder().decode([UkishimaDockFolder].self, from: $0) } ?? []
-        size = UkishimaDockSize(rawValue: d.string(forKey: "size") ?? "") ?? .medium
-        widgetPages = d.array(forKey: "widgetPages") as? [[String]]
-            ?? [d.stringArray(forKey: "widgets") ?? Self.builtInWidgets.map(\.id)]
         widths = d.dictionary(forKey: "widths") as? [String: String] ?? [:]
-        // Through the wrapper: a plain assignment here would already run didSet.
-        _screenNumber = Published(initialValue: d.object(forKey: "screen") as? Int)
+        template = UkishimaDockDisplay(
+            shown: true,
+            edge: UkishimaDockEdge(rawValue: d.string(forKey: "edge") ?? "") ?? .bottom,
+            size: UkishimaDockSize(rawValue: d.string(forKey: "size") ?? "") ?? .medium,
+            widgetPages: d.array(forKey: "widgetPages") as? [[String]]
+                ?? [d.stringArray(forKey: "widgets") ?? Self.builtInWidgets.map(\.id)])
+        legacyScreen = d.object(forKey: "screen") as? Int
+        setups = d.data(forKey: "setups")
+            .flatMap { try? JSONDecoder().decode([String: [String: UkishimaDockDisplay]].self, from: $0) } ?? [:]
+        lastLook = d.data(forKey: "lastLook")
+            .flatMap { try? JSONDecoder().decode([String: UkishimaDockDisplay].self, from: $0) } ?? [:]
+    }
+
+    // MARK: - Displays and setups
+
+    /// A display's lasting name: its UUID, the same each time it connects.
+    static func displayID(_ screen: NSScreen) -> String {
+        let number = CGDirectDisplayID(screen.ukishimaNumber)
+        if let uuid = CGDisplayCreateUUIDFromDisplayID(number)?.takeRetainedValue(),
+           let text = CFUUIDCreateString(nil, uuid) as String? {
+            return text
+        }
+        return "\(screen.localizedName)-\(Int(screen.frame.width))x\(Int(screen.frame.height))"
+    }
+
+    /// The displays connected now, as one key.
+    var setupKey: String { NSScreen.screens.map(Self.displayID).sorted().joined(separator: ",") }
+
+    /// How the dock looks on the display in the current setup.
+    func display(_ id: String) -> UkishimaDockDisplay {
+        if let look = setups[setupKey]?[id] { return look }
+        let screens = NSScreen.screens
+        let index = screens.firstIndex { Self.displayID($0) == id }
+        if var look = lastLook[id] {
+            // A known display in a new setup keeps its look; alone, it always shows the dock.
+            if screens.count == 1 { look.shown = true }
+            return look
+        }
+        var look = lastLook.values.first ?? template
+        look.shown = {
+            guard let index else { return false }
+            guard let number = self.legacyScreen else { return index == 0 }
+            if number == UkishimaDockController.allScreens { return true }
+            return screens[index].ukishimaNumber == number
+                || (index == 0 && !screens.contains { $0.ukishimaNumber == number })
+        }()
+        return look
+    }
+
+    func display(of screen: NSScreen) -> UkishimaDockDisplay { display(Self.displayID(screen)) }
+
+    /// Changes the look on one display in this setup. A change to where the
+    /// dock shows lays the docks out again; widget changes only redraw.
+    func update(_ id: String, relayout: Bool = false, _ change: (inout UkishimaDockDisplay) -> Void) {
+        var look = display(id)
+        change(&look)
+        setups[setupKey, default: [:]][id] = look
+        lastLook[id] = look
+        if relayout { UkishimaDockController.shared.apply() }
+    }
+
+    /// Stores the looks of a setup the first time it is seen.
+    func rememberSetup() {
+        let key = setupKey
+        guard setups[key] == nil else { return }
+        var looks: [String: UkishimaDockDisplay] = [:]
+        for screen in NSScreen.screens {
+            let id = Self.displayID(screen)
+            looks[id] = display(id)
+        }
+        setups[key] = looks
+    }
+
+    /// The edge of every display that shows a dock now.
+    var shownEdges: Set<UkishimaDockEdge> {
+        Set(NSScreen.screens.map(display(of:)).filter(\.shown).map(\.edge))
     }
 
     func width(of widget: String) -> UkishimaDockWidth {
@@ -130,45 +237,51 @@ final class UkishimaDockSettings: ObservableObject {
 
     func setWidth(_ width: UkishimaDockWidth, of widget: String) { widths[widget] = width.rawValue }
 
-    func page(of widget: String) -> Int? { widgetPages.firstIndex { $0.contains(widget) } }
-
-    /// Removes the widget, or adds it to the page that shows now.
-    func toggleWidget(_ widget: String) {
-        if let page = page(of: widget) {
-            widgetPages[page].removeAll { $0 == widget }
-            tidyPages()
-        } else {
-            let page = min(max(0, widgetPage), widgetPages.count - 1)
-            if widgetPages.isEmpty { widgetPages = [[widget]] } else { widgetPages[page].append(widget) }
+    /// Removes the widget from the display's dock, or adds it to the page that shows now.
+    func toggleWidget(_ widget: String, on display: String) {
+        let current = widgetPage[display] ?? 0
+        update(display) { look in
+            if let page = look.page(of: widget) {
+                look.widgetPages[page].removeAll { $0 == widget }
+                look.tidy()
+            } else if look.widgetPages.isEmpty {
+                look.widgetPages = [[widget]]
+            } else {
+                look.widgetPages[min(max(0, current), look.widgetPages.count - 1)].append(widget)
+            }
         }
     }
 
     /// Moves the widget within its page.
-    func move(_ widget: String, by offset: Int) {
-        guard let page = page(of: widget), let index = widgetPages[page].firstIndex(of: widget) else { return }
-        let target = min(max(0, index + offset), widgetPages[page].count - 1)
-        guard target != index else { return }
-        widgetPages[page].swapAt(index, target)
+    func move(_ widget: String, by offset: Int, on display: String) {
+        update(display) { look in
+            guard let page = look.page(of: widget), let index = look.widgetPages[page].firstIndex(of: widget) else { return }
+            let target = min(max(0, index + offset), look.widgetPages[page].count - 1)
+            if target != index { look.widgetPages[page].swapAt(index, target) }
+        }
     }
 
-    func isFirstOnPage(_ widget: String) -> Bool { page(of: widget).map { widgetPages[$0].first == widget } ?? true }
-    func isLastOnPage(_ widget: String) -> Bool { page(of: widget).map { widgetPages[$0].last == widget } ?? true }
+    func isFirstOnPage(_ widget: String, on display: String) -> Bool {
+        let look = self.display(display)
+        return look.page(of: widget).map { look.widgetPages[$0].first == widget } ?? true
+    }
+
+    func isLastOnPage(_ widget: String, on display: String) -> Bool {
+        let look = self.display(display)
+        return look.page(of: widget).map { look.widgetPages[$0].last == widget } ?? true
+    }
 
     /// Puts the widget on another page; the page after the last is a new one.
-    func moveWidget(_ widget: String, toPage target: Int) {
-        guard let from = page(of: widget), from != target else { return }
-        widgetPages[from].removeAll { $0 == widget }
-        if target >= widgetPages.count { widgetPages.append([widget]) } else { widgetPages[target].append(widget) }
-        let shown = target >= widgetPages.count ? widgetPages.count - 1 : target
-        tidyPages()
-        widgetPage = min(shown, widgetPages.count - 1)
-    }
-
-    /// Empty pages go; at least one page stays.
-    private func tidyPages() {
-        let kept = widgetPages.filter { !$0.isEmpty }
-        if kept.count != widgetPages.count { widgetPages = kept.isEmpty ? [[]] : kept }
-        widgetPage = min(widgetPage, max(0, widgetPages.count - 1))
+    func moveWidget(_ widget: String, toPage target: Int, on display: String) {
+        var shown = target
+        update(display) { look in
+            guard let from = look.page(of: widget), from != target else { return }
+            look.widgetPages[from].removeAll { $0 == widget }
+            if target >= look.widgetPages.count { look.widgetPages.append([widget]) } else { look.widgetPages[target].append(widget) }
+            shown = min(target, look.widgetPages.count - 1) - (look.widgetPages[from].isEmpty && from < target ? 1 : 0)
+            look.tidy()
+        }
+        widgetPage[display] = max(0, min(shown, self.display(display).widgetPages.count - 1))
     }
 
     /// Whether the app is in the dock, on its own or in a folder.
@@ -405,12 +518,13 @@ final class UkishimaDockController: NSObject {
         apply()
     }
 
-    /// The displays that get a dock now.
+    /// The displays that get a dock now, in this setup.
     private var screens: [NSScreen] {
-        let all = NSScreen.screens
-        guard let number = UkishimaDockSettings.shared.screenNumber else { return Array(all.prefix(1)) }
-        if number == Self.allScreens { return all }
-        return all.filter { $0.ukishimaNumber == number }.prefix(1).map { $0 }.ifEmpty(Array(all.prefix(1)))
+        NSScreen.screens.filter { UkishimaDockSettings.shared.display(of: $0).shown }
+    }
+
+    private func edge(of number: Int) -> UkishimaDockEdge {
+        screen(number).map { UkishimaDockSettings.shared.display(of: $0).edge } ?? .bottom
     }
 
     func apply() {
@@ -425,8 +539,9 @@ final class UkishimaDockController: NSObject {
             UkishimaDockFolderPanel.shared.close()
             return
         }
-        // The system dock only has to make way when it sits at the same edge.
-        if UkishimaSystemDock.edge == settings.edge { UkishimaSystemDock.hide() } else { UkishimaSystemDock.restore() }
+        settings.rememberSetup()
+        // The system dock only has to make way when a dock here sits at its edge.
+        if settings.shownEdges.contains(UkishimaSystemDock.edge) { UkishimaSystemDock.hide() } else { UkishimaSystemDock.restore() }
         UkishimaDockWindows.shared.setRunning(true)
         let targets = screens
         let wanted = Set(targets.map(\.ukishimaNumber))
@@ -439,7 +554,8 @@ final class UkishimaDockController: NSObject {
             let placement = placements[number] ?? Placement(panel: makePanel())
             placements[number] = placement
             placement.panel.contentView = NSHostingView(rootView: UkishimaDockView(
-                edge: settings.edge, maxLength: maxLength(on: screen)) { size in
+                display: UkishimaDockSettings.displayID(screen), edge: settings.display(of: screen).edge,
+                maxLength: maxLength(on: screen)) { size in
                     UkishimaDockController.shared.resize(size, screen: number)
                 })
             placement.shown = true
@@ -462,7 +578,7 @@ final class UkishimaDockController: NSObject {
     private func maxLength(on screen: NSScreen) -> CGFloat {
         let area = screen.frame
         let menuBar = area.maxY - screen.visibleFrame.maxY
-        return UkishimaDockSettings.shared.edge.isVertical
+        return UkishimaDockSettings.shared.display(of: screen).edge.isVertical
             ? area.height - menuBar - 2 * Self.margin
             : area.width - 2 * Self.margin
     }
@@ -497,7 +613,7 @@ final class UkishimaDockController: NSObject {
         let menuBar = area.maxY - screen.visibleFrame.maxY
         let size = placement.size
         let middle = area.minY + (area.height - menuBar) / 2
-        switch UkishimaDockSettings.shared.edge {
+        switch edge(of: number) {
         case .bottom:
             let y = visible ? area.minY + Self.margin : area.minY - size.height - 2
             return NSRect(x: area.midX - size.width / 2, y: y, width: size.width, height: size.height)
@@ -523,7 +639,7 @@ final class UkishimaDockController: NSObject {
             guard let screen = screen(number) else { continue }
             let area = screen.frame
             let atEdge: Bool
-            switch UkishimaDockSettings.shared.edge {
+            switch edge(of: number) {
             case .bottom: atEdge = point.y <= area.minY + 3 && area.minX...area.maxX ~= point.x
             case .left: atEdge = point.x <= area.minX + 3 && area.minY...area.maxY ~= point.y
             case .right: atEdge = point.x >= area.maxX - 3 && area.minY...area.maxY ~= point.y
@@ -557,10 +673,6 @@ final class UkishimaDockController: NSObject {
     }
 }
 
-private extension Array {
-    func ifEmpty(_ fallback: [Element]) -> [Element] { isEmpty ? fallback : self }
-}
-
 /// The Dock submenu in the menu bar menu.
 @MainActor
 final class UkishimaDockMenu: NSObject {
@@ -576,65 +688,29 @@ final class UkishimaDockMenu: NSObject {
         show.toolTip = "Liegt das System-Dock an derselben Kante, bleibt es ausgeblendet und kommt beim Ausschalten zurück."
         menu.addItem(show)
         menu.addItem(.separator())
-        for edge in UkishimaDockEdge.allCases {
-            let entry = NSMenuItem(title: edge.title, action: #selector(chooseEdge(_:)), keyEquivalent: "")
-            entry.target = self
-            entry.representedObject = edge.rawValue
-            entry.state = settings.edge == edge ? .on : .off
-            entry.isEnabled = settings.enabled
-            menu.addItem(entry)
+
+        // One section per display; with a single display it sits right here.
+        let screens = NSScreen.screens
+        if screens.count == 1, let screen = screens.first {
+            displayItems(for: screen, single: true).forEach(menu.addItem)
+        } else {
+            let header = NSMenuItem(title: "Bildschirme (\(screens.count))", action: nil, keyEquivalent: "")
+            header.isEnabled = false
+            header.toolTip = "Diese Einrichtung merkt sich ihre eigenen Einstellungen."
+            menu.addItem(header)
+            for (index, screen) in screens.enumerated() {
+                let look = settings.display(of: screen)
+                let title = index == 0 ? "\(screen.localizedName) (Hauptbildschirm)" : screen.localizedName
+                let entry = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+                entry.state = look.shown ? .on : .off
+                let sub = NSMenu()
+                displayItems(for: screen, single: false).forEach(sub.addItem)
+                entry.submenu = sub
+                entry.isEnabled = settings.enabled
+                menu.addItem(entry)
+            }
         }
         menu.addItem(.separator())
-        let sizes = NSMenuItem(title: "Größe", action: nil, keyEquivalent: "")
-        let sizeMenu = NSMenu()
-        for size in UkishimaDockSize.allCases {
-            let entry = NSMenuItem(title: size.title, action: #selector(chooseSize(_:)), keyEquivalent: "")
-            entry.target = self
-            entry.representedObject = size.rawValue
-            entry.state = settings.size == size ? .on : .off
-            sizeMenu.addItem(entry)
-        }
-        sizes.submenu = sizeMenu
-        sizes.isEnabled = settings.enabled
-        menu.addItem(sizes)
-        let widgets = NSMenuItem(title: "Widgets", action: nil, keyEquivalent: "")
-        let widgetMenu = NSMenu()
-        let web = UkishimaWidgetStore.shared.widgets.map { ("web.\($0.id)", $0.manifest.name) }
-        for (id, title) in UkishimaDockSettings.builtInWidgets.map({ ($0.id, $0.title) }) + web {
-            let entry = NSMenuItem(title: title, action: #selector(toggleWidget(_:)), keyEquivalent: "")
-            entry.target = self
-            entry.representedObject = id
-            entry.state = settings.widgets.contains(id) ? .on : .off
-            widgetMenu.addItem(entry)
-        }
-        widgets.submenu = widgetMenu
-        widgets.isEnabled = settings.enabled
-        menu.addItem(widgets)
-        menu.addItem(.separator())
-        let screens = NSMenuItem(title: "Bildschirm", action: nil, keyEquivalent: "")
-        let screenMenu = NSMenu()
-        let chosen = settings.screenNumber
-        let connected = NSScreen.screens
-        for (index, screen) in connected.enumerated() {
-            let title = index == 0 ? "\(screen.localizedName) (Hauptbildschirm)" : screen.localizedName
-            let entry = NSMenuItem(title: title, action: #selector(chooseScreen(_:)), keyEquivalent: "")
-            entry.target = self
-            entry.representedObject = screen.ukishimaNumber
-            let isChosen = chosen == screen.ukishimaNumber
-                || (index == 0 && chosen != UkishimaDockController.allScreens
-                    && !connected.contains { $0.ukishimaNumber == chosen })
-            entry.state = isChosen ? .on : .off
-            screenMenu.addItem(entry)
-        }
-        screenMenu.addItem(.separator())
-        let everywhere = NSMenuItem(title: "Auf allen Bildschirmen", action: #selector(chooseScreen(_:)), keyEquivalent: "")
-        everywhere.target = self
-        everywhere.representedObject = UkishimaDockController.allScreens
-        everywhere.state = chosen == UkishimaDockController.allScreens ? .on : .off
-        screenMenu.addItem(everywhere)
-        screens.submenu = screenMenu
-        screens.isEnabled = settings.enabled && connected.count > 1
-        menu.addItem(screens)
         let switchItem = NSMenuItem(title: "Zum System-Dock wechseln", action: #selector(switchToSystemDock), keyEquivalent: "")
         switchItem.target = self
         switchItem.isEnabled = settings.enabled
@@ -654,6 +730,70 @@ final class UkishimaDockMenu: NSObject {
         return item
     }
 
+    /// Show here, edge, size and widgets for one display.
+    private func displayItems(for screen: NSScreen, single: Bool) -> [NSMenuItem] {
+        let settings = UkishimaDockSettings.shared
+        let id = UkishimaDockSettings.displayID(screen)
+        let look = settings.display(id)
+        var items: [NSMenuItem] = []
+        if !single {
+            let here = NSMenuItem(title: "Dock hier anzeigen", action: #selector(toggleShown(_:)), keyEquivalent: "")
+            here.target = self
+            here.representedObject = id
+            here.state = look.shown ? .on : .off
+            items.append(here)
+            items.append(.separator())
+        }
+        let active = settings.enabled && look.shown
+        for edge in UkishimaDockEdge.allCases {
+            let entry = NSMenuItem(title: edge.title, action: #selector(chooseEdge(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.representedObject = [id, edge.rawValue]
+            entry.state = look.edge == edge ? .on : .off
+            entry.isEnabled = active
+            items.append(entry)
+        }
+        items.append(.separator())
+        let sizes = NSMenuItem(title: "Größe", action: nil, keyEquivalent: "")
+        let sizeMenu = NSMenu()
+        for size in UkishimaDockSize.allCases {
+            let entry = NSMenuItem(title: size.title, action: #selector(chooseSize(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.representedObject = [id, size.rawValue]
+            entry.state = look.size == size ? .on : .off
+            sizeMenu.addItem(entry)
+        }
+        sizes.submenu = sizeMenu
+        sizes.isEnabled = active
+        items.append(sizes)
+        let contents = NSMenuItem(title: "Inhalt", action: nil, keyEquivalent: "")
+        let contentMenu = NSMenu()
+        for content in UkishimaDockContent.allCases {
+            let entry = NSMenuItem(title: content.title, action: #selector(chooseContent(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.representedObject = [id, content.rawValue]
+            entry.state = look.content == content ? .on : .off
+            contentMenu.addItem(entry)
+        }
+        contents.submenu = contentMenu
+        contents.isEnabled = active
+        items.append(contents)
+        let widgets = NSMenuItem(title: "Widgets", action: nil, keyEquivalent: "")
+        let widgetMenu = NSMenu()
+        let web = UkishimaWidgetStore.shared.widgets.map { ("web.\($0.id)", $0.manifest.name) }
+        for (widget, title) in UkishimaDockSettings.builtInWidgets.map({ ($0.id, $0.title) }) + web {
+            let entry = NSMenuItem(title: title, action: #selector(toggleWidget(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.representedObject = [id, widget]
+            entry.state = look.widgets.contains(widget) ? .on : .off
+            widgetMenu.addItem(entry)
+        }
+        widgets.submenu = widgetMenu
+        widgets.isEnabled = active && look.showsWidgets
+        items.append(widgets)
+        return items
+    }
+
     @objc private func addApps() { UkishimaDockSettings.shared.chooseApps() }
     @objc private func toggleEnabled() {
         if !UkishimaDockSettings.shared.enabled, UkishimaDockSwitch.inSystemDock {
@@ -665,21 +805,27 @@ final class UkishimaDockMenu: NSObject {
     @objc private func switchToSystemDock() { UkishimaDockSwitch.toSystemDock() }
     @objc private func toggleAutoHide() { UkishimaDockSettings.shared.autoHide.toggle() }
     @objc private func chooseSize(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let size = UkishimaDockSize(rawValue: raw) else { return }
-        UkishimaDockSettings.shared.size = size
+        guard let pair = sender.representedObject as? [String], pair.count == 2,
+              let size = UkishimaDockSize(rawValue: pair[1]) else { return }
+        UkishimaDockSettings.shared.update(pair[0]) { $0.size = size }
     }
     @objc private func toggleWidget(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String else { return }
-        UkishimaDockSettings.shared.toggleWidget(id)
+        guard let pair = sender.representedObject as? [String], pair.count == 2 else { return }
+        UkishimaDockSettings.shared.toggleWidget(pair[1], on: pair[0])
     }
-    @objc private func chooseScreen(_ sender: NSMenuItem) {
-        guard let number = sender.representedObject as? Int else { return }
-        UkishimaDockSettings.shared.screenNumber =
-            number == UkishimaDockController.allScreens || number != NSScreen.screens.first?.ukishimaNumber ? number : nil
+    @objc private func chooseContent(_ sender: NSMenuItem) {
+        guard let pair = sender.representedObject as? [String], pair.count == 2,
+              let content = UkishimaDockContent(rawValue: pair[1]) else { return }
+        UkishimaDockSettings.shared.update(pair[0]) { $0.content = content }
+    }
+    @objc private func toggleShown(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        UkishimaDockSettings.shared.update(id, relayout: true) { $0.shown.toggle() }
     }
     @objc private func chooseEdge(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let edge = UkishimaDockEdge(rawValue: raw) else { return }
-        UkishimaDockSettings.shared.edge = edge
+        guard let pair = sender.representedObject as? [String], pair.count == 2,
+              let edge = UkishimaDockEdge(rawValue: pair[1]) else { return }
+        UkishimaDockSettings.shared.update(pair[0], relayout: true) { $0.edge = edge }
     }
 }
 

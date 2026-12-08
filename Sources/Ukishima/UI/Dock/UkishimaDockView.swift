@@ -99,6 +99,8 @@ final class UkishimaDockApps: ObservableObject {
 }
 
 struct UkishimaDockView: View {
+    /// The display this dock shows on, as `UkishimaDockSettings.displayID`.
+    let display: String
     let edge: UkishimaDockEdge
     /// Room along the edge on this display.
     let maxLength: CGFloat
@@ -115,10 +117,13 @@ struct UkishimaDockView: View {
 
     var body: some View {
         // Pinned apps and folders first, then the other running apps, as in the system dock.
-        let entries = apps.pinned + apps.others.map(UkishimaDockEntry.app)
-        let plan = DockPlan.make(vertical: vertical, maxLength: maxLength, icon: settings.size.icon,
-                                 pinned: entries.count, minimized: windows.minimized.count,
-                                 pages: visiblePages, widths: settings.widths, aspects: webAspects)
+        let look = settings.display(display)
+        let entries = look.showsApps ? apps.pinned + apps.others.map(UkishimaDockEntry.app) : []
+        let plan = DockPlan.make(vertical: vertical, maxLength: maxLength, icon: look.size.icon,
+                                 apps: look.showsApps, pinned: entries.count,
+                                 minimized: look.showsApps ? windows.minimized.count : 0,
+                                 pages: look.showsWidgets ? visiblePages : [],
+                                 widths: settings.widths, aspects: webAspects)
         let icon = plan.icon
         let hidden = entries.dropFirst(plan.shownPinned).flatMap(\.apps)
         stack {
@@ -129,20 +134,22 @@ struct UkishimaDockView: View {
                 }
             }
             if plan.hasWidgets {
-                divider(icon)
+                if plan.apps { divider(icon) }
                 pager(plan)
             }
-            divider(icon)
-            if plan.needsFolder {
-                UkishimaDockRunningFolder(hidden: hidden, others: []).dockSlot(edge: edge)
+            if plan.apps {
+                divider(icon)
+                if plan.needsFolder {
+                    UkishimaDockRunningFolder(hidden: hidden, others: []).dockSlot(edge: edge)
+                }
+                ForEach(windows.minimized.prefix(plan.shownMinimized)) { item in
+                    UkishimaDockMinimizedTile(item: item).dockSlot(edge: edge)
+                }
+                UkishimaDockLauncherButton().dockSlot(edge: edge)
+                UkishimaDockDownloads().dockSlot(edge: edge)
+                UkishimaDockTrash().dockSlot(edge: edge)
+                UkishimaDockSwitchButton().dockSlot(edge: edge)
             }
-            ForEach(windows.minimized.prefix(plan.shownMinimized)) { item in
-                UkishimaDockMinimizedTile(item: item).dockSlot(edge: edge)
-            }
-            UkishimaDockLauncherButton().dockSlot(edge: edge)
-            UkishimaDockDownloads().dockSlot(edge: edge)
-            UkishimaDockTrash().dockSlot(edge: edge)
-            UkishimaDockSwitchButton().dockSlot(edge: edge)
         }
         .padding(icon * 0.15)
         .background(RoundedRectangle(cornerRadius: icon * 0.45, style: .continuous).fill(Color.black))
@@ -160,7 +167,7 @@ struct UkishimaDockView: View {
     /// Widget pages as they can show: the timer only while the timer is on,
     /// a web widget only while it is installed; pages left empty drop out.
     private var visiblePages: [[String]] {
-        settings.widgetPages.map { page in
+        settings.display(display).widgetPages.map { page in
             page.filter { id in
                 if id == "timer" { return NotchTimerSupport.isEnabled() }
                 if id.hasPrefix("web.") { return store.widgets.contains { "web.\($0.id)" == id } }
@@ -174,7 +181,7 @@ struct UkishimaDockView: View {
     /// the scroll wheel over it, or a click on a dot, turns the page.
     @ViewBuilder private func pager(_ plan: DockPlan) -> some View {
         let count = plan.pages.count
-        let current = min(max(0, settings.widgetPage), count - 1)
+        let current = min(max(0, settings.widgetPage[display] ?? 0), count - 1)
         let span = plan.widgetSpan
         let content = ZStack {
             stack {
@@ -216,11 +223,11 @@ struct UkishimaDockView: View {
     }
 
     private func turnPage(by offset: Int, count: Int) {
-        let current = min(max(0, settings.widgetPage), count - 1)
+        let current = min(max(0, settings.widgetPage[display] ?? 0), count - 1)
         let target = min(max(0, current + offset), count - 1)
         guard target != current else { return }
         pageDirection = target > current ? 1 : -1
-        withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.3)) { settings.widgetPage = target }
+        withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.3)) { settings.widgetPage[display] = target }
     }
 
     /// Shape of each installed web widget, by its dock id.
@@ -253,29 +260,32 @@ struct UkishimaDockView: View {
                 }
             }
         }
-        Button(vertical ? "Nach oben" : "Nach links") { settings.move(id, by: -1) }
-            .disabled(settings.isFirstOnPage(id))
-        Button(vertical ? "Nach unten" : "Nach rechts") { settings.move(id, by: 1) }
-            .disabled(settings.isLastOnPage(id))
+        let look = settings.display(display)
+        Button(vertical ? "Nach oben" : "Nach links") { settings.move(id, by: -1, on: display) }
+            .disabled(settings.isFirstOnPage(id, on: display))
+        Button(vertical ? "Nach unten" : "Nach rechts") { settings.move(id, by: 1, on: display) }
+            .disabled(settings.isLastOnPage(id, on: display))
         Menu("Seite") {
-            ForEach(settings.widgetPages.indices, id: \.self) { page in
+            ForEach(look.widgetPages.indices, id: \.self) { page in
                 Button {
-                    settings.moveWidget(id, toPage: page)
+                    settings.moveWidget(id, toPage: page, on: display)
                 } label: {
-                    if settings.page(of: id) == page { Label("Seite \(page + 1)", systemImage: "checkmark") }
+                    if look.page(of: id) == page { Label("Seite \(page + 1)", systemImage: "checkmark") }
                     else { Text("Seite \(page + 1)") }
                 }
             }
             Divider()
-            Button("Neue Seite") { settings.moveWidget(id, toPage: settings.widgetPages.count) }
+            Button("Neue Seite") { settings.moveWidget(id, toPage: look.widgetPages.count, on: display) }
         }
         Divider()
-        Button("Aus dem Dock entfernen") { settings.toggleWidget(id) }
+        Button("Aus dem Dock entfernen") { settings.toggleWidget(id, on: display) }
     }
 
     /// The same menu for a web widget, which shows an AppKit menu.
     private func webMenuItems(_ id: String) -> [NSMenuItem] {
         let settings = UkishimaDockSettings.shared
+        let display = self.display
+        let look = settings.display(display)
         var items: [NSMenuItem] = []
         if !vertical {
             let widths = NSMenuItem(title: "Breite", action: nil, keyEquivalent: "")
@@ -289,24 +299,24 @@ struct UkishimaDockView: View {
             items.append(widths)
         }
         items.append(UkishimaClosureMenuItem(vertical ? "Nach oben" : "Nach links",
-                                             enabled: !settings.isFirstOnPage(id)) {
-            UkishimaDockSettings.shared.move(id, by: -1)
+                                             enabled: !settings.isFirstOnPage(id, on: display)) {
+            UkishimaDockSettings.shared.move(id, by: -1, on: display)
         })
         items.append(UkishimaClosureMenuItem(vertical ? "Nach unten" : "Nach rechts",
-                                             enabled: !settings.isLastOnPage(id)) {
-            UkishimaDockSettings.shared.move(id, by: 1)
+                                             enabled: !settings.isLastOnPage(id, on: display)) {
+            UkishimaDockSettings.shared.move(id, by: 1, on: display)
         })
         let pages = NSMenuItem(title: "Seite", action: nil, keyEquivalent: "")
         let pageMenu = NSMenu()
-        for page in settings.widgetPages.indices {
-            pageMenu.addItem(UkishimaClosureMenuItem("Seite \(page + 1)", checked: settings.page(of: id) == page) {
-                UkishimaDockSettings.shared.moveWidget(id, toPage: page)
+        for page in look.widgetPages.indices {
+            pageMenu.addItem(UkishimaClosureMenuItem("Seite \(page + 1)", checked: look.page(of: id) == page) {
+                UkishimaDockSettings.shared.moveWidget(id, toPage: page, on: display)
             })
         }
         pageMenu.addItem(.separator())
         pageMenu.addItem(UkishimaClosureMenuItem("Neue Seite") {
             let settings = UkishimaDockSettings.shared
-            settings.moveWidget(id, toPage: settings.widgetPages.count)
+            settings.moveWidget(id, toPage: settings.display(display).widgetPages.count, on: display)
         })
         pages.submenu = pageMenu
         items.append(pages)
@@ -317,7 +327,7 @@ struct UkishimaDockView: View {
             })
         }
         items.append(UkishimaClosureMenuItem("Aus dem Dock entfernen") {
-            UkishimaDockSettings.shared.toggleWidget(id)
+            UkishimaDockSettings.shared.toggleWidget(id, on: display)
         })
         return items
     }
@@ -674,6 +684,8 @@ private enum DockWidgetWidths {
 /// leave from the end, and last of all pinned apps move into the folder.
 private struct DockPlan {
     let vertical: Bool
+    /// Apps, folders and the tools at the end; off for a widgets-only dock.
+    let apps: Bool
     var icon: CGFloat
     var pages: [[String]]
     var widths: [String: UkishimaDockWidth]
@@ -710,19 +722,24 @@ private struct DockPlan {
     /// Length along the edge, the same sum the stack lays out.
     var length: CGFloat {
         var items = Array(repeating: icon, count: shownPinned)
-        if hasWidgets { items.append(1); items.append(widgetSpan) }
-        items.append(1)
-        if needsFolder { items.append(icon) }
-        items += Array(repeating: icon, count: shownMinimized)
-        items += [icon, icon, icon, icon]
-        return icon * 0.3 + items.reduce(0, +) + Self.spacing * CGFloat(items.count - 1)
+        if hasWidgets {
+            if apps { items.append(1) }
+            items.append(widgetSpan)
+        }
+        if apps {
+            items.append(1)
+            if needsFolder { items.append(icon) }
+            items += Array(repeating: icon, count: shownMinimized)
+            items += [icon, icon, icon, icon]
+        }
+        return icon * 0.3 + items.reduce(0, +) + Self.spacing * CGFloat(max(0, items.count - 1))
     }
 
-    static func make(vertical: Bool, maxLength: CGFloat, icon: CGFloat, pinned: Int, minimized: Int,
+    static func make(vertical: Bool, maxLength: CGFloat, icon: CGFloat, apps: Bool, pinned: Int, minimized: Int,
                      pages: [[String]], widths saved: [String: String], aspects: [String: CGFloat]) -> DockPlan {
         var widths: [String: UkishimaDockWidth] = [:]
         for id in pages.flatMap({ $0 }) { widths[id] = UkishimaDockWidth(rawValue: saved[id] ?? "") ?? .normal }
-        var plan = DockPlan(vertical: vertical, icon: icon, pages: pages, widths: widths,
+        var plan = DockPlan(vertical: vertical, apps: apps, icon: icon, pages: pages, widths: widths,
                             shownPinned: pinned, pinned: pinned, shownMinimized: minimized, aspects: aspects)
         guard maxLength > 0, plan.length > maxLength else { return plan }
         if !vertical {
