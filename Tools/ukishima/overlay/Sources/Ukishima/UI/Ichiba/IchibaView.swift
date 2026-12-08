@@ -98,7 +98,7 @@ private struct IchibaListView: View {
             .padding(.vertical, 28)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .navigationTitle("Ichiba")
+        .navigationTitle("Ichiba 市場")
     }
 
     private var header: some View {

@@ -742,6 +742,8 @@ struct AboutSettings: View {
                 aboutContent
             }
 
+            UkishimaNameSection()
+
             UpdatesView()
         }
         .formStyle(.grouped)
@@ -751,8 +753,7 @@ struct AboutSettings: View {
         VStack(spacing: 14) {
             BrandBadge(size: 76)
             VStack(spacing: 3) {
-                Text(AppInfo.name)
-                    .font(.title2.bold())
+                UkishimaAboutTitle()
                 HStack(spacing: 6) {
                     Text("\(l10n.s.versionPrefix) \(AppInfo.version)")
                         .font(.caption)

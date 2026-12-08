@@ -82,10 +82,41 @@ struct NotchWidgetsView: View {
 /// One widget: its folder is the only thing it may read, the network is
 /// closed except for the hosts in its manifest, and nothing is stored
 /// between launches except through host.storage.
+/// A web view whose right-click menu the host can replace.
+final class UkishimaWidgetWKWebView: WKWebView {
+    var menuItems: (@MainActor () -> [NSMenuItem])?
+
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        if let menuItems {
+            menu.removeAllItems()
+            menuItems().forEach(menu.addItem)
+        }
+        super.willOpenMenu(menu, with: event)
+    }
+}
+
+/// A menu item that runs a closure.
+final class UkishimaClosureMenuItem: NSMenuItem {
+    private let handler: @MainActor () -> Void
+
+    init(_ title: String, checked: Bool = false, enabled: Bool = true, handler: @escaping @MainActor () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: enabled ? #selector(run) : nil, keyEquivalent: "")
+        target = self
+        state = checked ? .on : .off
+    }
+
+    required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    @objc private func run() { handler() }
+}
+
 struct UkishimaWidgetWebView: NSViewRepresentable {
     let widget: UkishimaWidget
     /// Scales the whole page; below 1 a widget fits a smaller place.
     var zoom: CGFloat = 1
+    /// Replaces the web view's own right-click menu when set.
+    var menuItems: (@MainActor () -> [NSMenuItem])? = nil
 
     /// A widget never scrolls: what does not fit stays hidden, without a scroll bar.
     private static let noScrolling = """
@@ -111,7 +142,8 @@ struct UkishimaWidgetWebView: NSViewRepresentable {
         controller.add(context.coordinator.bridge, name: UkishimaWidgetBridge.handlerName)
         configuration.userContentController = controller
 
-        let webView = WKWebView(frame: .zero, configuration: configuration)
+        let webView = UkishimaWidgetWKWebView(frame: .zero, configuration: configuration)
+        webView.menuItems = menuItems
         webView.setValue(false, forKey: "drawsBackground")
         webView.pageZoom = zoom
         webView.navigationDelegate = context.coordinator
@@ -134,6 +166,7 @@ struct UkishimaWidgetWebView: NSViewRepresentable {
 
     func updateNSView(_ nsView: WKWebView, context: Context) {
         if nsView.pageZoom != zoom { nsView.pageZoom = zoom }
+        (nsView as? UkishimaWidgetWKWebView)?.menuItems = menuItems
     }
 
     static func dismantleNSView(_ nsView: WKWebView, coordinator: Coordinator) {

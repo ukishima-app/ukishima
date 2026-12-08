@@ -142,7 +142,7 @@ struct UkishimaDockView: View {
         case "timer": UkishimaDockTimer(vertical: vertical, width: width)
         default:
             if let web = store.widgets.first(where: { "web.\($0.id)" == id }) {
-                UkishimaDockWebWidget(widget: web, vertical: vertical, width: width)
+                UkishimaDockWebWidget(widget: web, vertical: vertical, width: width) { webMenuItems(id) }
             }
         }
     }
@@ -165,6 +165,41 @@ struct UkishimaDockView: View {
             .disabled(settings.widgets.last == id)
         Divider()
         Button("Aus dem Dock entfernen") { settings.toggleWidget(id) }
+    }
+
+    /// The same menu for a web widget, which shows an AppKit menu.
+    private func webMenuItems(_ id: String) -> [NSMenuItem] {
+        let settings = UkishimaDockSettings.shared
+        var items: [NSMenuItem] = []
+        if !vertical {
+            let widths = NSMenuItem(title: "Breite", action: nil, keyEquivalent: "")
+            let menu = NSMenu()
+            for width in UkishimaDockWidth.allCases {
+                menu.addItem(UkishimaClosureMenuItem(width.title, checked: settings.width(of: id) == width) {
+                    UkishimaDockSettings.shared.setWidth(width, of: id)
+                })
+            }
+            widths.submenu = menu
+            items.append(widths)
+        }
+        items.append(UkishimaClosureMenuItem(vertical ? "Nach oben" : "Nach links",
+                                             enabled: settings.widgets.first != id) {
+            UkishimaDockSettings.shared.move(id, by: -1)
+        })
+        items.append(UkishimaClosureMenuItem(vertical ? "Nach unten" : "Nach rechts",
+                                             enabled: settings.widgets.last != id) {
+            UkishimaDockSettings.shared.move(id, by: 1)
+        })
+        items.append(.separator())
+        if let web = store.widgets.first(where: { "web.\($0.id)" == id }) {
+            items.append(UkishimaClosureMenuItem("Im Ichiba zeigen") {
+                IchibaWindowController.shared.show(tab: .installed, detail: web.manifest.id)
+            })
+        }
+        items.append(UkishimaClosureMenuItem("Aus dem Dock entfernen") {
+            UkishimaDockSettings.shared.toggleWidget(id)
+        })
+        return items
     }
 
     @ViewBuilder private func stack<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -774,6 +809,7 @@ private struct UkishimaDockWebWidget: View {
     let widget: UkishimaWidget
     let vertical: Bool
     let width: UkishimaDockWidth
+    let menuItems: @MainActor () -> [NSMenuItem]
     @ObservedObject private var store = UkishimaWidgetStore.shared
     @Environment(\.dockIcon) private var icon
 
@@ -785,7 +821,7 @@ private struct UkishimaDockWebWidget: View {
         // the dock shows the same layout smaller instead of cutting it off.
         DockTile(vertical: vertical, width: DockWidgetWidths.web(aspect: aspect, width, icon: icon),
                  verticalHeight: tall) {
-            UkishimaWidgetWebView(widget: widget, zoom: height / 100)
+            UkishimaWidgetWebView(widget: widget, zoom: height / 100, menuItems: menuItems)
                 .id("\(widget.id)|\(widget.manifest.version ?? "")|\(store.settingsRevision)")
         }
         .help(widget.manifest.name)

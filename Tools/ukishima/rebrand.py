@@ -110,6 +110,8 @@ HOOK_FILES = {
     "Sources/Ukishima/UI/Settings/NotchContentEditor.swift",
     "Sources/Ukishima/UI/Settings/NotchSettings.swift",
     "Sources/Ukishima/App/AppDelegate.swift",
+    "Sources/Ukishima/Services/Update/UpdateService.swift",
+    "Sources/Ukishima/UI/Settings/SettingsView.swift",
 }
 # Core files the overlay may replace outright: texts and brand images only.
 OVERLAY_REPLACES = {
@@ -239,16 +241,32 @@ def main():
     # Ichiba, the widget market, from the menu bar menu and the app menu.
     patch(os.path.join(ui, "App", "AppDelegate.swift"), [
         (r"(        let settingsItem = NSMenuItem\(title: strings\.menuSettings, action: #selector\(menuOpenSettings\), keyEquivalent: \",\"\)\n        settingsItem\.target = self\n        menu\.addItem\(settingsItem\)\n)",
-         r'\1\n        let ichibaItem = NSMenuItem(title: "Ichiba", action: #selector(menuOpenIchiba), keyEquivalent: "")\n'
+         r'\1\n        let ichibaItem = NSMenuItem(title: "Ichiba 市場", action: #selector(menuOpenIchiba), keyEquivalent: "")\n'
          r"        ichibaItem.target = self\n        menu.addItem(ichibaItem)\n"
          r"        menu.addItem(MainActor.assumeIsolated { UkishimaLauncherController.shared.menuItem() })\n"
          r"        menu.addItem(MainActor.assumeIsolated { UkishimaDockMenu.shared.menuItem() })\n"
          r"        if let finder = MainActor.assumeIsolated({ UkishimaPermissionMenu.shared.finderItem() }) { menu.addItem(finder) }\n"),
         (r"(        settings\.target = self\n        appMenu\.addItem\(settings\)\n)",
-         r'\1        let ichiba = NSMenuItem(title: "Ichiba", action: #selector(menuOpenIchiba), keyEquivalent: "")\n'
+         r'\1        let ichiba = NSMenuItem(title: "Ichiba 市場", action: #selector(menuOpenIchiba), keyEquivalent: "")\n'
          r"        ichiba.target = self\n        appMenu.addItem(ichiba)\n"),
         (r"(    @objc private func menuOpenSettings\(\) \{\n        openSettingsWindow\(\)\n    \}\n)",
          r"\1\n    @MainActor @objc private func menuOpenIchiba() {\n        IchibaWindowController.shared.show()\n    }\n"),
+    ])
+    # Without a release on GitHub the update check says "up to date"
+    # instead of failing with a bare dash.
+    patch(os.path.join(ui, "Services", "Update", "UpdateService.swift"), [
+        (r"dataTask\(with: request\) \{ \[weak self\] data, _, error in",
+         r"dataTask(with: request) { [weak self] data, response, error in"),
+        (r"(                guard !releases\.isEmpty else \{\n                    self\.availableNotes = nil\n)"
+         r"                    self\.state = \.failed\(error\?\.localizedDescription \?\? \"-\"\)\n",
+         r"\1                    self.state = UkishimaUpdateCheck.state(for: response, error: error)\n"),
+    ])
+    # The About page shows the name in Japanese and explains it.
+    patch(os.path.join(ui, "UI", "Settings", "SettingsView.swift"), [
+        (r"                Text\(AppInfo\.name\)\n                    \.font\(\.title2\.bold\(\)\)\n",
+         r"                UkishimaAboutTitle()\n"),
+        (r"(            Section \{\n                aboutContent\n            \}\n)",
+         r"\1\n            UkishimaNameSection()\n"),
     ])
     widget_doc_type = (
         "\t<key>CFBundleDocumentTypes</key>\n\t<array>\n\t\t<dict>\n"

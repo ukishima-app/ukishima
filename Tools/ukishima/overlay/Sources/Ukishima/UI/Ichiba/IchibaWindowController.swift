@@ -24,7 +24,7 @@ final class IchibaWindowController: NSObject, NSWindowDelegate {
             host.sizingOptions = []
             let window = NSWindow(contentViewController: host)
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-            window.title = "Ichiba"
+            window.title = "Ichiba 市場"
             window.toolbarStyle = .unified
             window.setContentSize(NSSize(width: 1120, height: 760))
             window.contentMinSize = NSSize(width: 760, height: 520)

@@ -127,7 +127,7 @@ final class UpdateService: ObservableObject {
         request.setValue("Ukishima/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
         request.cachePolicy = .reloadIgnoringLocalCacheData
 
-        URLSession.shared.dataTask(with: request) { [weak self] data, _, error in
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
             guard let self else { return }
             DispatchQueue.main.async {
                 self.lastChecked = Date()
@@ -148,7 +148,7 @@ final class UpdateService: ObservableObject {
 
                 guard !releases.isEmpty else {
                     self.availableNotes = nil
-                    self.state = .failed(error?.localizedDescription ?? "-")
+                    self.state = UkishimaUpdateCheck.state(for: response, error: error)
                     return
                 }
 

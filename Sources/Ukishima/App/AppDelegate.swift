@@ -1811,7 +1811,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         settingsItem.target = self
         menu.addItem(settingsItem)
 
-        let ichibaItem = NSMenuItem(title: "Ichiba", action: #selector(menuOpenIchiba), keyEquivalent: "")
+        let ichibaItem = NSMenuItem(title: "Ichiba 市場", action: #selector(menuOpenIchiba), keyEquivalent: "")
         ichibaItem.target = self
         menu.addItem(ichibaItem)
         menu.addItem(MainActor.assumeIsolated { UkishimaLauncherController.shared.menuItem() })
@@ -1943,7 +1943,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let settings = NSMenuItem(title: strings.menuSettings, action: #selector(menuOpenSettings), keyEquivalent: ",")
         settings.target = self
         appMenu.addItem(settings)
-        let ichiba = NSMenuItem(title: "Ichiba", action: #selector(menuOpenIchiba), keyEquivalent: "")
+        let ichiba = NSMenuItem(title: "Ichiba 市場", action: #selector(menuOpenIchiba), keyEquivalent: "")
         ichiba.target = self
         appMenu.addItem(ichiba)
         appMenu.addItem(.separator())
