@@ -114,6 +114,8 @@ struct UkishimaDockView: View {
     @State private var pageDirection = 1
     /// The size while a divider is being dragged; saved when the drag ends.
     @State private var liveIcon: CGFloat?
+    @State private var showDots = false
+    @State private var hideDots: DispatchWorkItem?
     @State private var dragStart: (icon: CGFloat, pointer: NSPoint)?
 
     private var vertical: Bool { edge.isVertical }
@@ -155,7 +157,13 @@ struct UkishimaDockView: View {
             }
         }
         .padding(icon * 0.15)
-        .background(RoundedRectangle(cornerRadius: icon * 0.45, style: .continuous).fill(Color.black))
+        .background {
+            ZStack {
+                if look.usesGlass { UkishimaDockBlur(cornerRadius: icon * 0.45) }
+                RoundedRectangle(cornerRadius: icon * 0.45, style: .continuous)
+                    .fill(Color.black.opacity(look.usesGlass ? look.opacity * 0.75 : look.opacity))
+            }
+        }
         .overlay(RoundedRectangle(cornerRadius: icon * 0.45, style: .continuous).strokeBorder(Color.white.opacity(0.1)))
         .overlay(alignment: bandAlignment) { resizeBand(icon) }
         // An app dropped anywhere else on the dock stays in it.
@@ -200,23 +208,44 @@ struct UkishimaDockView: View {
         .frame(width: vertical ? nil : span, height: vertical ? span : nil)
         .clipped()
         .background(UkishimaDockSwipeArea { turnPage(by: $0, count: count) })
-        let dots = ForEach(0..<count, id: \.self) { index in
-            Circle().fill(Color.white.opacity(index == current ? 0.85 : 0.3)).frame(width: 4, height: 4)
-                .padding(2).contentShape(Rectangle())
-                .onTapGesture { turnPage(by: index - current, count: count) }
+        // Which page shows appears only while turning pages, as a small pill over the widgets.
+        let dots = Group {
+            let layout = vertical ? AnyLayout(VStackLayout(spacing: 5)) : AnyLayout(HStackLayout(spacing: 5))
+            layout {
+                ForEach(0..<count, id: \.self) { index in
+                    Circle().fill(Color.white.opacity(index == current ? 0.95 : 0.35)).frame(width: 5, height: 5)
+                }
+            }
+            .padding(5)
+            .background(Capsule().fill(Color.black.opacity(0.75)))
         }
-        .opacity(count > 1 ? 1 : 0)
+        .opacity(count > 1 && showDots ? 1 : 0)
+        .animation(.easeOut(duration: showDots ? 0.12 : 0.3), value: showDots)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        let pill: Alignment = edge == .bottom ? .bottom : edge == .left ? .trailing : .leading
+        // The gap where the apps show their running dot stays, so widgets line up with the icons.
         Group {
             switch edge {
-            case .bottom: VStack(spacing: 0) { content; HStack(spacing: 2) { dots } }
-            case .left: HStack(spacing: 0) { VStack(spacing: 2) { dots }; content }
-            case .right: HStack(spacing: 0) { content; VStack(spacing: 2) { dots } }
+            case .bottom: VStack(spacing: 0) { content; Color.clear.frame(height: 8) }
+            case .left: HStack(spacing: 0) { Color.clear.frame(width: 8); content }
+            case .right: HStack(spacing: 0) { content; Color.clear.frame(width: 8) }
             }
         }
+        .overlay(alignment: pill) { dots.padding(edge == .bottom ? .bottom : edge == .left ? .trailing : .leading, 12) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(count > 1 ? "Widgets, Seite \(current + 1) von \(count)" : "Widgets")
         .accessibilityAction(named: "Nächste Seite") { turnPage(by: 1, count: count) }
         .accessibilityAction(named: "Vorige Seite") { turnPage(by: -1, count: count) }
+    }
+
+    /// Shows the page dots, and hides them again a moment after the last turn.
+    private func flashDots() {
+        showDots = true
+        hideDots?.cancel()
+        let work = DispatchWorkItem { showDots = false }
+        hideDots = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
     }
 
     private var pageTransition: AnyTransition {
@@ -228,6 +257,7 @@ struct UkishimaDockView: View {
     }
 
     private func turnPage(by offset: Int, count: Int) {
+        flashDots()
         let current = min(max(0, settings.widgetPage[display] ?? 0), count - 1)
         let target = min(max(0, current + offset), count - 1)
         guard target != current else { return }
@@ -452,9 +482,30 @@ extension View {
 }
 
 enum DockMetrics {
-    static let tile = Color.white.opacity(0.08)
+    /// Solid, so widgets stay fully opaque however see-through the dock is.
+    static let tile = Color(white: 0.08)
     static let secondary = Color.white.opacity(0.7)
     static let accentOnBlack = Color(red: 0.91, green: 0.341, blue: 0.29)
+}
+
+/// The desktop behind the dock, blurred like a menu's background.
+struct UkishimaDockBlur: NSViewRepresentable {
+    let cornerRadius: CGFloat
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .hudWindow
+        view.blendingMode = .behindWindow
+        view.state = .active
+        view.wantsLayer = true
+        view.layer?.cornerCurve = .continuous
+        view.layer?.masksToBounds = true
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        view.layer?.cornerRadius = cornerRadius
+    }
 }
 
 /// Every pressable thing in the dock gets the same short press.

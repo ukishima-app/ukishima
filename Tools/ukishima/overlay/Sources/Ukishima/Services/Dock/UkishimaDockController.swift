@@ -90,6 +90,12 @@ struct UkishimaDockDisplay: Codable, Equatable {
     /// A size dragged at the divider; nil while one of the fixed sizes applies.
     var iconSize: Double?
     var icon: CGFloat { iconSize.map { CGFloat($0) } ?? size.icon }
+    /// How opaque the dock's black is, 0.3…1; nil is fully opaque.
+    var backgroundOpacity: Double?
+    /// The desktop shows through blurred, like a menu.
+    var glass: Bool?
+    var opacity: Double { backgroundOpacity ?? 1 }
+    var usesGlass: Bool { glass ?? false }
     /// Missing in looks saved before there was a choice: both.
     var contentChoice: UkishimaDockContent?
     var content: UkishimaDockContent {
@@ -697,6 +703,7 @@ final class UkishimaDockController: NSObject {
 final class UkishimaDockMenu: NSObject {
     static let shared = UkishimaDockMenu()
 
+    /// The Dock entry in the menu bar menu: on or off, and the way to its settings.
     func menuItem() -> NSMenuItem {
         let settings = UkishimaDockSettings.shared
         let item = NSMenuItem(title: "Dock", action: nil, keyEquivalent: "")
@@ -704,120 +711,20 @@ final class UkishimaDockMenu: NSObject {
         let show = NSMenuItem(title: "Ukishima-Dock anzeigen", action: #selector(toggleEnabled), keyEquivalent: "")
         show.target = self
         show.state = settings.enabled ? .on : .off
-        show.toolTip = "Liegt das System-Dock an derselben Kante, bleibt es ausgeblendet und kommt beim Ausschalten zurück."
         menu.addItem(show)
-        menu.addItem(.separator())
-
-        // One section per display; with a single display it sits right here.
-        let screens = NSScreen.screens
-        if screens.count == 1, let screen = screens.first {
-            displayItems(for: screen, single: true).forEach(menu.addItem)
-        } else {
-            let header = NSMenuItem(title: "Bildschirme (\(screens.count))", action: nil, keyEquivalent: "")
-            header.isEnabled = false
-            header.toolTip = "Diese Einrichtung merkt sich ihre eigenen Einstellungen."
-            menu.addItem(header)
-            for (index, screen) in screens.enumerated() {
-                let look = settings.display(of: screen)
-                let title = index == 0 ? "\(screen.localizedName) (Hauptbildschirm)" : screen.localizedName
-                let entry = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-                entry.state = look.shown ? .on : .off
-                let sub = NSMenu()
-                displayItems(for: screen, single: false).forEach(sub.addItem)
-                entry.submenu = sub
-                entry.isEnabled = settings.enabled
-                menu.addItem(entry)
-            }
-        }
+        let open = NSMenuItem(title: "Dock-Einstellungen …", action: #selector(openSettings), keyEquivalent: "")
+        open.target = self
+        menu.addItem(open)
         menu.addItem(.separator())
         let switchItem = NSMenuItem(title: "Zum System-Dock wechseln", action: #selector(switchToSystemDock), keyEquivalent: "")
         switchItem.target = self
         switchItem.isEnabled = settings.enabled
         switchItem.toolTip = "Zurück geht es mit einem Klick auf das Ukishima-Symbol im System-Dock."
         menu.addItem(switchItem)
-        let add = NSMenuItem(title: "App hinzufügen …", action: #selector(addApps), keyEquivalent: "")
-        add.target = self
-        add.isEnabled = settings.enabled
-        menu.addItem(add)
-        menu.addItem(.separator())
-        let hide = NSMenuItem(title: "Automatisch ausblenden", action: #selector(toggleAutoHide), keyEquivalent: "")
-        hide.target = self
-        hide.state = settings.autoHide ? .on : .off
-        hide.isEnabled = settings.enabled
-        menu.addItem(hide)
         item.submenu = menu
         return item
     }
 
-    /// Show here, edge, size and widgets for one display.
-    private func displayItems(for screen: NSScreen, single: Bool) -> [NSMenuItem] {
-        let settings = UkishimaDockSettings.shared
-        let id = UkishimaDockSettings.displayID(screen)
-        let look = settings.display(id)
-        var items: [NSMenuItem] = []
-        if !single {
-            let here = NSMenuItem(title: "Dock hier anzeigen", action: #selector(toggleShown(_:)), keyEquivalent: "")
-            here.target = self
-            here.representedObject = id
-            here.state = look.shown ? .on : .off
-            items.append(here)
-            items.append(.separator())
-        }
-        let active = settings.enabled && look.shown
-        for edge in UkishimaDockEdge.allCases {
-            let entry = NSMenuItem(title: edge.title, action: #selector(chooseEdge(_:)), keyEquivalent: "")
-            entry.target = self
-            entry.representedObject = [id, edge.rawValue]
-            entry.state = look.edge == edge ? .on : .off
-            entry.isEnabled = active
-            items.append(entry)
-        }
-        items.append(.separator())
-        let sizes = NSMenuItem(title: "Größe", action: nil, keyEquivalent: "")
-        let sizeMenu = NSMenu()
-        for size in UkishimaDockSize.allCases {
-            let entry = NSMenuItem(title: size.title, action: #selector(chooseSize(_:)), keyEquivalent: "")
-            entry.target = self
-            entry.representedObject = [id, size.rawValue]
-            entry.state = look.iconSize == nil && look.size == size ? .on : .off
-            sizeMenu.addItem(entry)
-        }
-        sizeMenu.addItem(.separator())
-        let hint = NSMenuItem(title: "Stufenlos: am Trennstrich im Dock ziehen", action: nil, keyEquivalent: "")
-        hint.isEnabled = false
-        sizeMenu.addItem(hint)
-        sizes.submenu = sizeMenu
-        sizes.isEnabled = active
-        items.append(sizes)
-        let contents = NSMenuItem(title: "Inhalt", action: nil, keyEquivalent: "")
-        let contentMenu = NSMenu()
-        for content in UkishimaDockContent.allCases {
-            let entry = NSMenuItem(title: content.title, action: #selector(chooseContent(_:)), keyEquivalent: "")
-            entry.target = self
-            entry.representedObject = [id, content.rawValue]
-            entry.state = look.content == content ? .on : .off
-            contentMenu.addItem(entry)
-        }
-        contents.submenu = contentMenu
-        contents.isEnabled = active
-        items.append(contents)
-        let widgets = NSMenuItem(title: "Widgets", action: nil, keyEquivalent: "")
-        let widgetMenu = NSMenu()
-        let web = UkishimaWidgetStore.shared.widgets.map { ("web.\($0.id)", $0.manifest.name) }
-        for (widget, title) in UkishimaDockSettings.builtInWidgets.map({ ($0.id, $0.title) }) + web {
-            let entry = NSMenuItem(title: title, action: #selector(toggleWidget(_:)), keyEquivalent: "")
-            entry.target = self
-            entry.representedObject = [id, widget]
-            entry.state = look.widgets.contains(widget) ? .on : .off
-            widgetMenu.addItem(entry)
-        }
-        widgets.submenu = widgetMenu
-        widgets.isEnabled = active && look.showsWidgets
-        items.append(widgets)
-        return items
-    }
-
-    @objc private func addApps() { UkishimaDockSettings.shared.chooseApps() }
     @objc private func toggleEnabled() {
         if !UkishimaDockSettings.shared.enabled, UkishimaDockSwitch.inSystemDock {
             UkishimaDockSwitch.toUkishimaDock()
@@ -825,31 +732,8 @@ final class UkishimaDockMenu: NSObject {
             UkishimaDockSettings.shared.enabled.toggle()
         }
     }
+    @objc private func openSettings() { UkishimaDockSettingsWindow.shared.show() }
     @objc private func switchToSystemDock() { UkishimaDockSwitch.toSystemDock() }
-    @objc private func toggleAutoHide() { UkishimaDockSettings.shared.autoHide.toggle() }
-    @objc private func chooseSize(_ sender: NSMenuItem) {
-        guard let pair = sender.representedObject as? [String], pair.count == 2,
-              let size = UkishimaDockSize(rawValue: pair[1]) else { return }
-        UkishimaDockSettings.shared.update(pair[0]) { $0.size = size; $0.iconSize = nil }
-    }
-    @objc private func toggleWidget(_ sender: NSMenuItem) {
-        guard let pair = sender.representedObject as? [String], pair.count == 2 else { return }
-        UkishimaDockSettings.shared.toggleWidget(pair[1], on: pair[0])
-    }
-    @objc private func chooseContent(_ sender: NSMenuItem) {
-        guard let pair = sender.representedObject as? [String], pair.count == 2,
-              let content = UkishimaDockContent(rawValue: pair[1]) else { return }
-        UkishimaDockSettings.shared.update(pair[0]) { $0.content = content }
-    }
-    @objc private func toggleShown(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String else { return }
-        UkishimaDockSettings.shared.update(id, relayout: true) { $0.shown.toggle() }
-    }
-    @objc private func chooseEdge(_ sender: NSMenuItem) {
-        guard let pair = sender.representedObject as? [String], pair.count == 2,
-              let edge = UkishimaDockEdge(rawValue: pair[1]) else { return }
-        UkishimaDockSettings.shared.update(pair[0], relayout: true) { $0.edge = edge }
-    }
 }
 
 extension NSScreen {
