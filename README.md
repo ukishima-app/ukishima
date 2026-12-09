@@ -1,37 +1,61 @@
 # Ukishima
 
-Ukishima (浮島, „schwimmende Insel“) ist eine Mac-App für Notch, Dock, Launcher und Widgets.
-Sie bündelt Systemwerkzeuge in der Menüleiste und unter der Notch und lässt sich über
-installierbare Widgets erweitern.
+Ukishima (浮島, "floating island") is a macOS app for the notch, a dock of its own, a launcher and widgets. It gathers everyday system tools in the menu bar and under the notch, and it grows with widgets you install from its own market, Ichiba.
 
-- Apple Silicon, macOS 26 oder neuer
-- Gebaut mit den Xcode Command Line Tools, ohne Xcode-Projekt
-- Lokal signiert, ohne Apple-Developer-ID
+- Apple Silicon, macOS 26 or later
+- Built with the Xcode Command Line Tools, no Xcode project needed
+- Signed locally on your Mac, no Apple Developer ID
 
-## Funktionen
+## A fork of Vorssaint
 
-- **Notch:** Übersicht mit Musik, Widgets, Monat und Terminen; dazu Ablage, Zwischenablage,
-  Timer, Kalender und Live-Anzeigen für Musik, Laden, Kopfhörer, Lautstärke und Downloads.
-  Auf dem MacBook bleibt die Fläche unter der Kamera frei.
-- **Dock:** eigenes Dock mit Apps, Widgets (Uhr, Termin, Musik, Fokus-Timer), laufenden Apps,
-  Downloads und Papierkorb. Unten, links oder rechts, in drei Größen, auf einem wählbaren
-  Bildschirm. Das System-Dock wird dafür nur automatisch ausgeblendet.
-- **Launcher:** alle Apps im Vollbild, mit Suche, Ordnern, Dateisuche und Rechner (⌥ Leertaste).
-- **Ichiba (市場):** Fenster zum Laden, Aktualisieren und Entfernen von Widgets aus dem
-  Katalog [ukishima-app/widgets](https://github.com/ukishima-app/widgets).
-- **Widgets:** Web-Pakete (`manifest.json` + HTML), abgeschottet in einer eigenen Ansicht,
-  Netzwerk nur zu den Adressen aus dem Manifest. Siehe `Widgets/README.md`.
+Ukishima is a fork of [Vorssaint](https://github.com/vorssaint/vorssaint-utils) (based on version 3.4.6). The core features and the foundation of the app come from Vorssaint and its team: the menu bar panel, the Dynamic Island in the notch, the tools for windows, screen and sound, and the system monitor. Without their work, Ukishima would not exist.
 
-## Bauen
+Ukishima adds its own dock with widgets and a toolbar, the launcher, the Ichiba widget market, a welcome tour and its own look. Ukishima is not an official Vorssaint build and does not use Vorssaint's name, logo or design.
+
+If Ukishima helps you, please support the Vorssaint team as well: [buymeacoffee.com/vorssaint](https://buymeacoffee.com/vorssaint) or a star on [their GitHub](https://github.com/vorssaint/vorssaint-utils).
+
+## Features
+
+- **Notch:** music, timer, calendar, downloads, clipboard, a shelf for files and live activities for charging, headphones and volume. On a MacBook, the area under the camera stays clear.
+- **Dock:** a dock of its own for apps and widgets, at the bottom, left or right, on the display you choose, in three sizes. Widgets include clocks (flip, segment, matrix, analog), calendar, weather, music (with a turntable and a tape deck), focus timer and system stats, each with its own colors and per-display looks. An optional toolbar above the dock holds screenshot, color picker, media and display keys. The system dock is only set to hide automatically.
+- **Launcher:** all apps full screen, with search, folders, file search and a calculator (⌥ Space).
+- **Ichiba (市場, "market"):** every widget by category, plus widgets and extensions from the catalog [ukishima-app/widgets](https://github.com/ukishima-app/widgets).
+- **Welcome tour:** language, a walk through every part of the app, the features you want and the permissions they need, in one flow.
+
+## Install
+
+You need the Xcode Command Line Tools. If you are not sure whether they are installed, run this first; if they are, macOS says so and nothing changes:
 
 ```sh
-./build.sh --install
+xcode-select --install
 ```
 
-Das baut die App, signiert sie lokal und installiert sie nach `/Applications`.
+Then download, build and install Ukishima with one command:
 
-## Lizenz
+```sh
+git clone https://github.com/ukishima-app/ukishima.git ~/Ukishima && cd ~/Ukishima && ./build.sh --install && open /Applications/Ukishima.app
+```
 
-GPL-3.0-or-later. Siehe `LICENSE` und `NOTICE`.
+This downloads the source to `~/Ukishima`, builds the app, signs it locally and puts it in `/Applications`. The first build takes a few minutes. When it is done, Ukishima starts with the welcome tour.
 
-© 2026 Jakob Benkner · jblab.de
+## Update
+
+```sh
+cd ~/Ukishima && git pull && ./build.sh --install && open /Applications/Ukishima.app
+```
+
+## Uninstall
+
+Quit Ukishima from its menu bar icon, then:
+
+```sh
+rm -rf /Applications/Ukishima.app
+```
+
+The downloaded source in `~/Ukishima` can be deleted the same way.
+
+## License
+
+GPL-3.0-or-later, like Vorssaint. See `LICENSE` and `NOTICE`.
+
+© 2026 Jakob Benkner · jblab.de, based on Vorssaint © 2026 Vorssaint
