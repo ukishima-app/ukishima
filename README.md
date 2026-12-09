@@ -5,8 +5,8 @@
 Ukishima (浮島, "floating island") is a macOS app for the notch, a dock of its own, a launcher and widgets. It gathers everyday system tools in the menu bar and under the notch, and it grows with widgets you install from its own market, Ichiba.
 
 - Apple Silicon, macOS 26 or later
-- Built with the Xcode Command Line Tools, no Xcode project needed
-- Signed locally on your Mac, no Apple Developer ID
+- Download the installer, or build it yourself with the Xcode Command Line Tools
+- Not notarized by Apple, so macOS asks you to allow it once in System Settings
 
 ## A fork of Vorssaint
 
@@ -26,6 +26,16 @@ If Ukishima helps you, please support the Vorssaint team as well: [buymeacoffee.
 
 ## Install
 
+### The easy way: download the app
+
+1. Open the [latest release](https://github.com/ukishima-app/ukishima/releases/latest) and download the `.dmg` file under Assets.
+2. Open the downloaded file and drag **Ukishima** onto the **Applications** folder in the window that appears.
+3. Open Ukishima from your Applications folder.
+
+The first time, macOS shows a warning, because Ukishima is not notarized by Apple. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to Ukishima, then confirm with your password or Touch ID. You only need to do this once. Ukishima then starts with the welcome tour.
+
+### Build it yourself
+
 You need the Xcode Command Line Tools. If you are not sure whether they are installed, run this first; if they are, macOS says so and nothing changes:
 
 ```sh
@@ -40,7 +50,11 @@ git clone https://github.com/ukishima-app/ukishima.git ~/Ukishima && cd ~/Ukishi
 
 This downloads the source to `~/Ukishima`, builds the app, signs it locally and puts it in `/Applications`. The first build takes a few minutes. When it is done, Ukishima starts with the welcome tour.
 
+To make the installer yourself, run `./build.sh` and then `zsh Tools/ukishima/make-dmg.sh`. The disk image lands in `dist/`.
+
 ## Update
+
+If you installed the app from the download, get the new version from the [latest release](https://github.com/ukishima-app/ukishima/releases/latest) and drag it onto Applications again. If you built it yourself:
 
 ```sh
 cd ~/Ukishima && git pull && ./build.sh --install && open /Applications/Ukishima.app
@@ -54,7 +68,7 @@ Quit Ukishima from its menu bar icon, then:
 rm -rf /Applications/Ukishima.app
 ```
 
-The downloaded source in `~/Ukishima` can be deleted the same way.
+If you built it yourself, the source in `~/Ukishima` can be deleted the same way.
 
 ## License
 
