@@ -1,4 +1,6 @@
-# Ukishima
+<p align="center">
+  <img src="docs/banner.png" alt="Ukishima 浮島: notch, dock, launcher and widgets for your Mac" width="100%">
+</p>
 
 Ukishima (浮島, "floating island") is a macOS app for the notch, a dock of its own, a launcher and widgets. It gathers everyday system tools in the menu bar and under the notch, and it grows with widgets you install from its own market, Ichiba.
 
