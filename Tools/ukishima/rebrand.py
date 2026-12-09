@@ -124,6 +124,10 @@ HOOK_FILES = {
     "Sources/Ukishima/UI/Settings/SettingsDirectory.swift",
     "Sources/Ukishima/UI/MenuPanel/MenuPanelView.swift",
     "Sources/Ukishima/UI/Onboarding/OnboardingView.swift",
+    "Sources/Ukishima/Services/Notch/NotchMascotSupport.swift",
+    "Sources/Ukishima/UI/Notch/NotchMascotView.swift",
+    "Sources/Ukishima/Core/NotchMascotStrings.swift",
+    "Tests/NotchMascotTests.swift",
 }
 # Core files the overlay may replace outright: texts and brand images only.
 OVERLAY_REPLACES = {
@@ -320,6 +324,27 @@ def main():
     patch(os.path.join(ui, "UI", "Onboarding", "OnboardingView.swift"), [
         (r"private struct PurposeStep: View", "struct PurposeStep: View"),
         (r"private struct SelectedPermissionsStep: View", "struct SelectedPermissionsStep: View"),
+    ])
+    # A third companion style: the cat. Drawing lives in UkishimaCatMascot.swift.
+    patch(os.path.join(ui, "Services", "Notch", "NotchMascotSupport.swift"), [
+        (r"(enum NotchMascotStyle: String, CaseIterable, Identifiable \{\n    case minimal, robot)\n",
+         r"\1, cat\n"),
+        (r"(    var face: NotchMascotFaceLayout \{\n)",
+         r"\1        if style == .cat { return UkishimaCatMascot.face }\n"),
+        (r"(    static func figureOffset\(_ look: NotchMascotLook\) -> CGFloat \{\n)",
+         r"\1        if look.style == .cat { return UkishimaCatMascot.figureOffset }\n"),
+    ])
+    patch(os.path.join(ui, "UI", "Notch", "NotchMascotView.swift"), [
+        (r"(        for layer in \[ears, antenna, bulb, visor\] \{ layer\.isHidden = !robot \}\n)",
+         r"\1        UkishimaCatMascot.dress(tilter, above: fill, fillMask: fillMask, look: look, size: size, scale: scale)\n"),
+    ])
+    patch(os.path.join(ui, "Core", "NotchMascotStrings.swift"), [
+        (r"style == \.robot \? robot : minimal\n",
+         "style == .robot ? robot : (style == .cat ? UkishimaCatMascot.title : minimal)\n"),
+    ])
+    patch(os.path.join(dst, "Tests", "NotchMascotTests.swift"), [
+        (r"(                    let figure: CGRect\n)                    if style == \.robot \{",
+         r"\1                    if style == .cat {\n                        figure = UkishimaCatMascot.bounds(size: size)\n                    } else if style == .robot {"),
     ])
     # The About card shows the landscape drawing behind it.
     patch(os.path.join(ui, "UI", "Settings", "SettingsView.swift"), [

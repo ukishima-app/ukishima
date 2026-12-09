@@ -42,7 +42,9 @@ enum NotchMascotTests {
                     let middle: CGFloat = 15
                     let boxTop = middle - NotchMascotGeometry.figureOffset(look) * size - size / 2
                     let figure: CGRect
-                    if style == .robot {
+                    if style == .cat {
+                        figure = UkishimaCatMascot.bounds(size: size)
+                    } else if style == .robot {
                         let parts = NotchMascotGeometry.robot(size: size)
                         figure = [parts.ears, parts.antenna, parts.bulb]
                             .reduce(parts.head.boundingBoxOfPath) { $0.union($1.boundingBoxOfPath) }

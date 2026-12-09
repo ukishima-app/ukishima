@@ -12,7 +12,7 @@ import Foundation
 // the second activity sharing the closed island.
 
 enum NotchMascotStyle: String, CaseIterable, Identifiable {
-    case minimal, robot
+    case minimal, robot, cat
 
     var id: String { rawValue }
 }
@@ -316,6 +316,7 @@ struct NotchMascotFaceLayout: Equatable {
 
 extension NotchMascotLook {
     var face: NotchMascotFaceLayout {
+        if style == .cat { return UkishimaCatMascot.face }
         if style == .robot {
             return NotchMascotFaceLayout(leftEye: CGPoint(x: 0.36, y: 0.63), rightEye: CGPoint(x: 0.64, y: 0.63),
                                          eyeSize: CGSize(width: 0.085, height: 0.16),
@@ -399,6 +400,7 @@ enum NotchMascotGeometry {
     /// robot's antenna, so a body placed by its box would sit a little low
     /// wherever it is meant to be centred.
     static func figureOffset(_ look: NotchMascotLook) -> CGFloat {
+        if look.style == .cat { return UkishimaCatMascot.figureOffset }
         let bounds: CGRect
         if look.style == .robot {
             let parts = robot(size: 1)

@@ -153,6 +153,7 @@ final class NotchMascotRig: NSObject {
             }
         }
         for layer in [ears, antenna, bulb, visor] { layer.isHidden = !robot }
+        UkishimaCatMascot.dress(tilter, above: fill, fillMask: fillMask, look: look, size: size, scale: scale)
         shine.path = NotchMascotGeometry.shine(look.face, size: size)
         shine.isHidden = robot
         let face = look.face

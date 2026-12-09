@@ -68,7 +68,7 @@ struct NotchMascotStrings {
     let keywords: String
 
     func style(_ style: NotchMascotStyle) -> String {
-        style == .robot ? robot : minimal
+        style == .robot ? robot : (style == .cat ? UkishimaCatMascot.title : minimal)
     }
 
     func shape(_ shape: NotchMascotShape) -> String {

@@ -6,9 +6,12 @@ Sources/Vorssaint/App/AppDelegate.swift
 Sources/Vorssaint/Core/AppInfo.swift
 Sources/Vorssaint/Core/FeatureCatalog.swift
 Sources/Vorssaint/Core/NotchEditorStrings.swift
+Sources/Vorssaint/Core/NotchMascotStrings.swift
+Sources/Vorssaint/Services/Notch/NotchMascotSupport.swift
 Sources/Vorssaint/Services/Notch/NotchSupport.swift
 Sources/Vorssaint/Services/Update/UpdateService.swift
 Sources/Vorssaint/UI/MenuPanel/MenuPanelView.swift
+Sources/Vorssaint/UI/Notch/NotchMascotView.swift
 Sources/Vorssaint/UI/Notch/NotchView.swift
 Sources/Vorssaint/UI/Onboarding/OnboardingView.swift
 Sources/Vorssaint/UI/Settings/FeatureVisibilitySupport.swift
@@ -16,4 +19,5 @@ Sources/Vorssaint/UI/Settings/NotchContentEditor.swift
 Sources/Vorssaint/UI/Settings/NotchSettings.swift
 Sources/Vorssaint/UI/Settings/SettingsDirectory.swift
 Sources/Vorssaint/UI/Settings/SettingsView.swift
+Tests/NotchMascotTests.swift
 build.sh
