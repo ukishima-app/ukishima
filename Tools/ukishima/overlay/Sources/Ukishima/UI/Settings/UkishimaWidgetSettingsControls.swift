@@ -126,20 +126,18 @@ struct UkishimaNotchOverviewEditor: View {
             if overview.items.isEmpty {
                 Text("Die Übersicht ist leer.").font(.caption).foregroundStyle(.secondary)
             }
-            ForEach(Array(overview.items.enumerated()), id: \.element) { item in
-                HStack(spacing: 10) {
-                    Text(UkishimaNotchOverview.title(item.element))
-                    Spacer()
-                    Button { overview.move(item.offset, by: -1) } label: { Image(systemName: "chevron.up") }
-                        .disabled(item.offset == 0)
-                        .help("Nach vorn")
-                    Button { overview.move(item.offset, by: 1) } label: { Image(systemName: "chevron.down") }
-                        .disabled(item.offset == overview.items.count - 1)
-                        .help("Nach hinten")
-                    Button { overview.remove(at: item.offset) } label: { Image(systemName: "minus.circle") }
-                        .help("Aus der Übersicht entfernen")
+            if !overview.items.isEmpty {
+                // The overview as the island shows it, to arrange by hand.
+                GeometryReader { proxy in
+                    NotchWidgetsView(size: CGSize(width: proxy.size.width - 24, height: 150), editing: true)
+                        .frame(width: proxy.size.width - 24, height: 150)
+                        .padding(12)
+                        .environment(\.colorScheme, .dark)
+                        .foregroundStyle(.white)
+                        .tint(.white)
                 }
-                .buttonStyle(.borderless)
+                .frame(height: 174)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.black))
             }
             Menu("Hinzufügen") {
                 if !missingCards.isEmpty {
@@ -161,7 +159,7 @@ struct UkishimaNotchOverviewEditor: View {
                 }
             }
             .fixedSize()
-            Text("Karten und Widgets stehen nebeneinander in einer Höhe. Was nicht mehr passt, lässt sich seitlich scrollen.")
+            Text("Zum Sortieren ziehen, mit Minus entfernen, mit dem Pfeil oben rechts zwischen Groß und Klein wechseln. Zwei kleine Einträge nebeneinander stehen in der Notch übereinander. Wird die Reihe zu breit, wird alles gemeinsam kleiner.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -178,7 +178,7 @@ struct NotchPagePreview: View {
             }
         // The live area belongs to the island; the preview explains it instead.
         case .watch: NotchWatchView(size: size)
-        case .widgets: NotchEmptyView(symbol: NotchModule.widgets.symbol, message: "Musik, Widgets, Monat und Termine")
+        case .widgets: NotchWidgetsView(size: size)
         }
     }
 

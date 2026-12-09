@@ -276,7 +276,7 @@ struct UkishimaWeatherCard: View {
                     .font(.system(size: 12))
                     .foregroundStyle(UkishimaCardStyle.secondary)
                     .lineLimit(1)
-                Text(report.map { UkishimaWeather.degrees($0.temperature) } ?? "…")
+                Text(report.map { UkishimaWeatherCode.degrees($0.temperature) } ?? "…")
                     .font(.system(size: 40, weight: .semibold))
                     .monospacedDigit()
                     .lineLimit(1)
@@ -285,10 +285,10 @@ struct UkishimaWeatherCard: View {
             Spacer(minLength: 6)
             if let report {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(UkishimaWeather.text(report.code))
+                    Text(UkishimaWeatherCode.text(report.code))
                         .font(.system(size: 12))
                         .lineLimit(1)
-                    Text("H \(UkishimaWeather.degrees(report.high)) · T \(UkishimaWeather.degrees(report.low))")
+                    Text("H \(UkishimaWeatherCode.degrees(report.high)) · T \(UkishimaWeatherCode.degrees(report.low))")
                         .font(.system(size: 12))
                         .foregroundStyle(UkishimaCardStyle.secondary)
                         .lineLimit(1)

@@ -82,6 +82,7 @@ struct NotchMascotStrings {
 
     func palette(_ palette: NotchMascotPalette) -> String {
         switch palette {
+        case .night: return UkishimaCatMascot.nightTitle
         case .pearl: return pearl
         case .mint: return mint
         case .peach: return peach

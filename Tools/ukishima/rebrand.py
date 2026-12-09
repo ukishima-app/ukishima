@@ -229,7 +229,7 @@ def main():
     ])
     patch(os.path.join(ui, "UI", "Settings", "NotchContentEditor.swift"), [
         (r"(        case \.watch: NotchWatchView\(size: size\)\n)",
-         r'\1        case .widgets: NotchEmptyView(symbol: NotchModule.widgets.symbol, message: "Musik, Widgets, Monat und Termine")\n'),
+         r"\1        case .widgets: NotchWidgetsView(size: size)\n"),
         (r"(        case \.watch: return \.purple\n)", r"\1        case .widgets: return .indigo\n"),
     ])
     patch(os.path.join(ui, "Core", "NotchEditorStrings.swift"), [
@@ -333,18 +333,27 @@ def main():
          r"\1        if style == .cat { return UkishimaCatMascot.face }\n"),
         (r"(    static func figureOffset\(_ look: NotchMascotLook\) -> CGFloat \{\n)",
          r"\1        if look.style == .cat { return UkishimaCatMascot.figureOffset }\n"),
+        # An eighth color, nearly black, with amber eyes.
+        (r"(    case pearl, lemon, peach, rose, lilac, sky, mint)\n", r"\1, night\n"),
+        (r"(        case \.mint: return NotchMascotColor\(red: 0\.72, green: 0\.97, blue: 0\.86\)\n)",
+         r"\1        case .night: return UkishimaCatMascot.nightLight\n"),
+        (r"(        case \.mint: return NotchMascotColor\(red: 0\.40, green: 0\.83, blue: 0\.66\)\n)",
+         r"\1        case .night: return UkishimaCatMascot.nightShade\n"),
     ])
     patch(os.path.join(ui, "UI", "Notch", "NotchMascotView.swift"), [
         (r"(        for layer in \[ears, antenna, bulb, visor\] \{ layer\.isHidden = !robot \}\n)",
-         r"\1        UkishimaCatMascot.dress(tilter, above: fill, fillMask: fillMask, look: look, size: size, scale: scale)\n"),
+         r"\1        UkishimaCatMascot.dress(tilter, above: fill, fillMask: fillMask, eyes: [leftEye, rightEye], look: look, size: size, scale: scale)\n"),
     ])
     patch(os.path.join(ui, "Core", "NotchMascotStrings.swift"), [
         (r"style == \.robot \? robot : minimal\n",
          "style == .robot ? robot : (style == .cat ? UkishimaCatMascot.title : minimal)\n"),
+        (r"(    func palette\(_ palette: NotchMascotPalette\) -> String \{\n        switch palette \{\n)",
+         r"\1        case .night: return UkishimaCatMascot.nightTitle\n"),
     ])
     patch(os.path.join(dst, "Tests", "NotchMascotTests.swift"), [
         (r"(                    let figure: CGRect\n)                    if style == \.robot \{",
          r"\1                    if style == .cat {\n                        figure = UkishimaCatMascot.bounds(size: size)\n                    } else if style == .robot {"),
+        (r"(NotchMascotPalette\.allCases\.map[^\n]*\)\.count) == 7", r"\1 == 8"),
     ])
     # The About card shows the landscape drawing behind it.
     patch(os.path.join(ui, "UI", "Settings", "SettingsView.swift"), [

@@ -26,12 +26,33 @@ final class UkishimaNotchOverview: ObservableObject {
     static let designHeight: CGFloat = 168
 
     private static let key = "ukishimaNotchOverview"
+    private static let sizesKey = "ukishimaNotchOverviewSizes"
+
+    /// The overview is a grid of two rows: a large item fills both, small
+    /// ones take one row each, so two small ones stack in one column.
+    enum Size: String, CaseIterable, Identifiable {
+        case small, large
+        var id: String { rawValue }
+        var title: String { self == .small ? "Klein" : "Groß" }
+    }
+
+    /// Sizes by item id; an item without one is large.
+    @Published private(set) var sizes: [String: String] {
+        didSet { UserDefaults.standard.set(sizes, forKey: Self.sizesKey) }
+    }
+
+    func size(of id: String) -> Size { sizes[id].flatMap(Size.init(rawValue:)) ?? .large }
+
+    func setSize(_ size: Size, of id: String) {
+        sizes[id] = size == .large ? nil : size.rawValue
+    }
 
     @Published private(set) var items: [String] {
         didSet { UserDefaults.standard.set(items, forKey: Self.key) }
     }
 
     private init() {
+        sizes = UserDefaults.standard.dictionary(forKey: Self.sizesKey) as? [String: String] ?? [:]
         if let saved = UserDefaults.standard.stringArray(forKey: Self.key) {
             items = saved
         } else {
@@ -55,7 +76,30 @@ final class UkishimaNotchOverview: ObservableObject {
 
     func remove(at index: Int) {
         guard items.indices.contains(index) else { return }
+        sizes[items[index]] = nil
         items.remove(at: index)
+    }
+
+    func remove(_ id: String) {
+        guard let index = items.firstIndex(of: id) else { return }
+        remove(at: index)
+    }
+
+    /// Moves `id` in front of `target`, or to the end without one.
+    func move(_ id: String, before target: String?) {
+        guard id != target, let from = items.firstIndex(of: id) else { return }
+        var list = items
+        list.remove(at: from)
+        if let target, let to = list.firstIndex(of: target) {
+            list.insert(id, at: to)
+        } else {
+            list.append(id)
+        }
+        items = list
+    }
+
+    func toggleSize(of id: String) {
+        setSize(size(of: id) == .small ? .large : .small, of: id)
     }
 
     func move(_ index: Int, by step: Int) {

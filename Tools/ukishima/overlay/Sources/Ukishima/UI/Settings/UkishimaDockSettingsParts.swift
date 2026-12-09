@@ -324,7 +324,39 @@ struct UkishimaWidgetCard: View {
     var removable = false
     var showsEdit = true
     @State private var confirming = false
+    @State private var choosing = false
     @ObservedObject private var settings = UkishimaDockSettings.shared
+    @ObservedObject private var overview = UkishimaNotchOverview.shared
+
+    /// Ichiba shows no "Anpassen", and there a widget can go to the dock or the notch.
+    private var asksWhere: Bool { !showsEdit && !UkishimaDockSettings.isLayoutPiece(entry.id) }
+    private var inNotch: Bool { overview.items.contains(entry.id) }
+
+    private func addToDock() {
+        withAnimation(.easeOut(duration: 0.2)) { settings.add(entry.id, on: display) }
+    }
+
+    private func placedText(_ count: Int) -> String? {
+        var parts: [String] = []
+        if count > 0 { parts.append("\(count)× im Dock") }
+        if inNotch { parts.append("in der Notch") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Where the widget goes: the dock, the notch's overview, or both one after the other.
+    private var placeChoice: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Wohin soll „\(entry.title)“?").font(.headline)
+            Button("Ins Dock") { addToDock(); choosing = false }
+                .buttonStyle(IchibaPillStyle(kind: .primary, width: 200))
+            Button(inNotch ? "Schon in der Notch" : "In die Notch-Übersicht") {
+                overview.add(entry.id); choosing = false
+            }
+            .buttonStyle(IchibaPillStyle(kind: .neutral, width: 200))
+            .disabled(inNotch)
+        }
+        .padding(16)
+    }
 
     var body: some View {
         let count = settings.display(display).widgets.filter { UkishimaWidgetID.base($0) == entry.id }.count
@@ -359,15 +391,19 @@ struct UkishimaWidgetCard: View {
                     Button("Entfernen") { confirming = true }
                         .buttonStyle(IchibaPillStyle(kind: .neutral, width: 112))
                 } else {
-                Button("Hinzufügen") { withAnimation(.easeOut(duration: 0.2)) { settings.add(entry.id, on: display) } }
-                    .buttonStyle(IchibaPillStyle(kind: .primary, width: 112))
+                Button("Hinzufügen") {
+                    // Ichiba asks where it goes; the dock's own gallery adds it to that dock.
+                    if asksWhere { choosing = true } else { addToDock() }
+                }
+                .buttonStyle(IchibaPillStyle(kind: .primary, width: 112))
+                .popover(isPresented: $choosing, arrowEdge: .bottom) { placeChoice }
                 }
                 if showsEdit && !removable && !UkishimaDockSettings.isLayoutPiece(entry.id) {
                     Button("Anpassen") { edit(entry.id) }
                         .buttonStyle(IchibaPillStyle(kind: .neutral, width: 112))
                 }
-                if count > 0 {
-                    Text("\(count)× im Dock").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let placed = placedText(count) {
+                    Text(placed).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
         }

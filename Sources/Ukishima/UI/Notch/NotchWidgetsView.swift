@@ -10,6 +10,9 @@ import WebKit
 /// the design; dock widgets and web widgets bring their own.
 struct NotchWidgetsView: View {
     let size: CGSize
+    /// In the settings: every tile can be dragged to a new place, removed
+    /// with its minus and switched between small and large.
+    var editing = false
     @ObservedObject private var overview = UkishimaNotchOverview.shared
     @ObservedObject private var store = UkishimaWidgetStore.shared
     @ObservedObject private var settings = UkishimaDockSettings.shared
@@ -23,20 +26,88 @@ struct NotchWidgetsView: View {
         }
     }
 
+    /// The row's width at the height it was last drawn at, measured.
+    @State private var measured: (width: CGFloat, height: CGFloat)?
+
+    /// Below this share of the island's height the row stops shrinking and
+    /// scrolls instead, so text and dials stay readable.
+    private static let smallestShare: CGFloat = 0.55
+
+    /// The height at which the whole row fits the island's width. Every item
+    /// grows with the height, so the row's width is the spacing plus a share
+    /// of the height, and one measurement tells the height that fits.
+    private var fittedHeight: CGFloat {
+        let tallest = min(UkishimaNotchOverview.designHeight, size.height)
+        let gaps = Self.spacing * CGFloat(max(0, visible.count - 1))
+        guard let measured, measured.height > 0, measured.width > gaps else { return tallest.rounded(.down) }
+        let perPoint = (measured.width - gaps) / measured.height
+        let fitting = (size.width - gaps) / perPoint
+        return max(tallest * Self.smallestShare, min(tallest, fitting)).rounded(.down)
+    }
+
     var body: some View {
-        let height = min(UkishimaNotchOverview.designHeight, size.height).rounded(.down)
+        let height = fittedHeight
         let scale = height / UkishimaNotchOverview.designHeight
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Self.spacing) {
-                ForEach(Array(visible.enumerated()), id: \.element) { item in
-                    cell(item.element, height: height, scale: scale)
-                        .clipShape(RoundedRectangle(cornerRadius: UkishimaCardStyle.radius, style: .continuous))
+            HStack(alignment: .top, spacing: Self.spacing) {
+                ForEach(columns, id: \.self) { column in
+                    if column.count == 1, overview.size(of: column[0]) == .large {
+                        tile(column[0], height: height, scale: scale)
+                    } else {
+                        // Two rows: small items stack, a single one sits in the top row.
+                        let half = ((height - Self.spacing) / 2).rounded(.down)
+                        VStack(alignment: .leading, spacing: Self.spacing) {
+                            ForEach(column, id: \.self) { tile($0, height: half, scale: half / UkishimaNotchOverview.designHeight) }
+                        }
+                        .frame(height: height, alignment: .top)
+                    }
                 }
             }
-            .frame(minWidth: size.width, minHeight: size.height, alignment: .leading)
+            .background(GeometryReader { proxy in
+                Color.clear
+                    .onAppear { remember(proxy.size.width, at: height) }
+                    .onChange(of: proxy.size.width) { _, width in remember(width, at: height) }
+            })
+            .modifier(UkishimaOverviewEndDrop(active: editing))
+            // Fits: centred in the island. Too wide even at the smallest height: scrolls from the left.
+            .frame(minWidth: size.width, minHeight: size.height, alignment: .center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { store.reload() }
+        .onChange(of: visible) { _, _ in measured = nil }
+        .onChange(of: overview.sizes) { _, _ in measured = nil }
+        .onChange(of: size) { _, _ in measured = nil }
+    }
+
+    /// The grid's columns: a large item alone, small items in pairs.
+    private var columns: [[String]] {
+        var result: [[String]] = []
+        for id in visible {
+            if overview.size(of: id) == .small, let last = result.last, last.count == 1,
+               overview.size(of: last[0]) == .small {
+                result[result.count - 1].append(id)
+            } else {
+                result.append([id])
+            }
+        }
+        return result
+    }
+
+    @ViewBuilder private func tile(_ id: String, height: CGFloat, scale: CGFloat) -> some View {
+        let shaped = cell(id, height: height, scale: scale)
+            .clipShape(RoundedRectangle(cornerRadius: UkishimaCardStyle.radius * (height < 100 ? 0.75 : 1),
+                                        style: .continuous))
+        if editing {
+            UkishimaOverviewEditTile(id: id) { shaped }
+        } else {
+            shaped
+        }
+    }
+
+    private func remember(_ width: CGFloat, at height: CGFloat) {
+        guard width > 0 else { return }
+        if let measured, abs(measured.width - width) < 1, abs(measured.height - height) < 1 { return }
+        measured = (width, height)
     }
 
     @ViewBuilder private func cell(_ id: String, height: CGFloat, scale: CGFloat) -> some View {
@@ -65,6 +136,87 @@ struct NotchWidgetsView: View {
         case "card.month": UkishimaMonthCard()
         default: UkishimaAgendaCard()
         }
+    }
+}
+
+/// Dropped beside the tiles in the editor: to the end of the row. Only in
+/// the editor, so the island keeps taking files dragged onto it.
+private struct UkishimaOverviewEndDrop: ViewModifier {
+    let active: Bool
+
+    func body(content: Content) -> some View {
+        if active {
+            content.dropDestination(for: String.self) { ids, _ in
+                guard let id = ids.first else { return false }
+                withAnimation(.easeOut(duration: 0.2)) { UkishimaNotchOverview.shared.move(id, before: nil) }
+                return true
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// A tile in the settings' editor: dragged by a cover that keeps clicks
+/// away from the live widget under it, with a minus to remove it and a
+/// button that switches it between small and large.
+private struct UkishimaOverviewEditTile<Content: View>: View {
+    let id: String
+    @ViewBuilder let content: Content
+    @ObservedObject private var overview = UkishimaNotchOverview.shared
+    @State private var targeted = false
+
+    var body: some View {
+        let small = overview.size(of: id) == .small
+        content
+            .overlay {
+                Color.black.opacity(targeted ? 0.35 : 0.001)
+                    .contentShape(Rectangle())
+                    .draggable(id) {
+                        Text(UkishimaNotchOverview.title(id))
+                            .font(.system(size: 12, weight: .semibold))
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(Capsule().fill(.black.opacity(0.8)))
+                            .foregroundStyle(.white)
+                    }
+                    .dropDestination(for: String.self) { ids, _ in
+                        guard let dragged = ids.first, dragged != id else { return false }
+                        withAnimation(.easeOut(duration: 0.2)) { overview.move(dragged, before: id) }
+                        return true
+                    } isTargeted: { targeted = $0 }
+            }
+            .overlay(alignment: .topLeading) {
+                badge("minus", help: "Aus der Übersicht entfernen") {
+                    withAnimation(.easeOut(duration: 0.2)) { overview.remove(id) }
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                badge(small ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left",
+                      help: small ? "Groß machen" : "Klein machen") {
+                    withAnimation(.easeOut(duration: 0.2)) { overview.toggleSize(of: id) }
+                }
+            }
+            .contextMenu {
+                Button(small ? "Groß" : "Klein") { overview.toggleSize(of: id) }
+                Button("Entfernen", role: .destructive) { overview.remove(id) }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(UkishimaNotchOverview.title(id))
+    }
+
+    private func badge(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(.black)
+                .frame(width: 20, height: 20)
+                .background(Circle().fill(.white))
+                .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+        }
+        .buttonStyle(.plain)
+        .padding(5)
+        .help(help)
+        .accessibilityLabel(help)
     }
 }
 

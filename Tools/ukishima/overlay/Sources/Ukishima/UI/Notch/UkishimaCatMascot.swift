@@ -12,10 +12,20 @@ import QuartzCore
 /// apply cleanly.
 enum UkishimaCatMascot {
     /// The cat's name in the style picker.
-    static var title: String {
+    static var title: String { isGerman ? "Katze" : "Cat" }
+
+    /// The eighth color: nearly black, lifted just enough to stand out
+    /// from the black island, with amber eyes.
+    static let nightLight = NotchMascotColor(red: 0.25, green: 0.25, blue: 0.28)
+    static let nightShade = NotchMascotColor(red: 0.11, green: 0.11, blue: 0.13)
+    static let nightEye = NotchMascotColor(red: 1.00, green: 0.78, blue: 0.28)
+    static let nightLine = NotchMascotColor(red: 0.58, green: 0.58, blue: 0.62)
+
+    static var nightTitle: String { isGerman ? "Nacht" : "Night" }
+
+    private static var isGerman: Bool {
         let stored = UserDefaults.standard.string(forKey: "appLanguage")
-        let code = stored ?? Locale.preferredLanguages.first ?? "en"
-        return code.hasPrefix("de") ? "Katze" : "Cat"
+        return (stored ?? Locale.preferredLanguages.first ?? "en").hasPrefix("de")
     }
 
     /// Where the eyes and the highlight sit on the cat's head.
@@ -27,17 +37,21 @@ enum UkishimaCatMascot {
     /// Head and ears in a square of `size` points, from its top left corner.
     static func head(size: CGFloat) -> CGPath {
         func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * size, y: y * size) }
-        let path = CGMutablePath()
-        path.addEllipse(in: CGRect(x: 0.10 * size, y: 0.32 * size, width: 0.80 * size, height: 0.62 * size))
+        var shape: CGPath = CGPath(ellipseIn: CGRect(x: 0.10 * size, y: 0.32 * size, width: 0.80 * size, height: 0.62 * size),
+                                   transform: nil)
+        // Each ear is merged in as a real union, so the outline has no seam
+        // where an ear overlaps the head, whichever way its points run.
         for mirrored in [false, true] {
             func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { point(mirrored ? 1 - x : x, y) }
-            path.move(to: p(0.13, 0.56))
-            path.addLine(to: p(0.15, 0.20))
-            path.addQuadCurve(to: p(0.24, 0.15), control: p(0.16, 0.10))
-            path.addLine(to: p(0.47, 0.36))
-            path.closeSubpath()
+            let ear = CGMutablePath()
+            ear.move(to: p(0.13, 0.56))
+            ear.addLine(to: p(0.15, 0.20))
+            ear.addQuadCurve(to: p(0.24, 0.15), control: p(0.16, 0.10))
+            ear.addLine(to: p(0.47, 0.36))
+            ear.closeSubpath()
+            shape = shape.union(ear)
         }
-        return path
+        return shape
     }
 
     /// The figure's box, for centring it on a line.
@@ -50,8 +64,16 @@ enum UkishimaCatMascot {
 
     /// Called from the core rig's configure(). Shows the cat's details and
     /// head when the cat is chosen, and hides them for every other style.
-    static func dress(_ tilter: CALayer, above fill: CALayer, fillMask: CAShapeLayer,
+    static func dress(_ tilter: CALayer, above fill: CALayer, fillMask: CAShapeLayer, eyes: [CAShapeLayer],
                       look: NotchMascotLook, size: CGFloat, scale: CGFloat) {
+        let night = look.palette == .night
+        if night {
+            // Ink eyes would vanish on a dark body, so every style glows amber.
+            for eye in eyes {
+                eye.fillColor = nightEye.cgColor
+                eye.shadowColor = nightEye.cgColor
+            }
+        }
         let details: CALayer
         if let existing = tilter.sublayers?.first(where: { $0.name == layerName }) {
             details = existing
@@ -73,17 +95,17 @@ enum UkishimaCatMascot {
         let palette = look.palette
         let inner = shape(scale: scale)
         inner.path = innerEars(size: size)
-        inner.fillColor = palette.shade.cgColor
+        inner.fillColor = (night ? nightShade : palette.shade).cgColor
         inner.opacity = 0.75
 
         let nose = shape(scale: scale)
         nose.path = nosePath(size: size)
-        nose.fillColor = NotchMascotColor.ink.cgColor
+        nose.fillColor = (night ? nightLine : NotchMascotColor.ink).cgColor
 
         let whiskers = shape(scale: scale)
         whiskers.path = whiskerPath(size: size)
         whiskers.fillColor = nil
-        whiskers.strokeColor = palette.shade.cgColor
+        whiskers.strokeColor = (night ? nightLine : palette.shade).cgColor
         whiskers.lineWidth = max(0.5, size * 0.025)
         whiskers.lineCap = .round
 

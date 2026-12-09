@@ -42,7 +42,7 @@ struct NotchMascotColor: Equatable {
 /// The colors it comes in, in the order of the rainbow after white, so the
 /// swatches in Settings read as one row.
 enum NotchMascotPalette: String, CaseIterable, Identifiable {
-    case pearl, lemon, peach, rose, lilac, sky, mint
+    case pearl, lemon, peach, rose, lilac, sky, mint, night
 
     var id: String { rawValue }
 
@@ -56,6 +56,7 @@ enum NotchMascotPalette: String, CaseIterable, Identifiable {
         case .lilac: return NotchMascotColor(red: 0.88, green: 0.83, blue: 1.00)
         case .sky: return NotchMascotColor(red: 0.77, green: 0.90, blue: 1.00)
         case .mint: return NotchMascotColor(red: 0.72, green: 0.97, blue: 0.86)
+        case .night: return UkishimaCatMascot.nightLight
         }
     }
 
@@ -69,6 +70,7 @@ enum NotchMascotPalette: String, CaseIterable, Identifiable {
         case .lilac: return NotchMascotColor(red: 0.69, green: 0.59, blue: 0.96)
         case .sky: return NotchMascotColor(red: 0.43, green: 0.67, blue: 0.97)
         case .mint: return NotchMascotColor(red: 0.40, green: 0.83, blue: 0.66)
+        case .night: return UkishimaCatMascot.nightShade
         }
     }
 }
