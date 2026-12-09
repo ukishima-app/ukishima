@@ -26,6 +26,13 @@ DROP = {
     "CONTRIBUTING.md", "SECURITY.md", "SUPPORT.md", "TRADEMARKS.md",
 }
 
+# Upstream release tooling Ukishima does not use: signing with a Developer ID,
+# notarizing, disk images and demo GIFs. The build itself needs none of it.
+DROP_PATHS = {
+    "Tools/MakeDMGBackground.swift", "Tools/MakeGIF.swift", "Tools/check-lyrics-live.py",
+    "Tools/ci-setup-signing.sh", "Tools/make-dmg.sh", "Tools/notarize.sh",
+}
+
 # Order matters: the most specific patterns first.
 REPLACEMENTS = [
     ("https://github.com/vorssaint/vorssaint-utils", f"https://github.com/{REPO}"),
@@ -74,6 +81,7 @@ def copy_tree(src, dst):
         if rel == ".":
             dirs[:] = [d for d in dirs if d not in DROP]
             files = [f for f in files if f not in DROP]
+        files = [f for f in files if os.path.normpath(os.path.join(rel, f)) not in DROP_PATHS]
         target_root = dst if rel == "." else os.path.join(dst, *[rename(p) for p in rel.split(os.sep)])
         os.makedirs(target_root, exist_ok=True)
         for f in files:

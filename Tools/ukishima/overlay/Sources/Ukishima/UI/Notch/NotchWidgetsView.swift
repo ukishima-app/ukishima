@@ -5,48 +5,31 @@ import AppKit
 import SwiftUI
 import WebKit
 
-/// The island's overview page: the song that is playing, the installed web
-/// widgets, the month and the next events, side by side at one height.
+/// The island's overview page: cards and widgets side by side at one height,
+/// in the order chosen in the settings. Ukishima's cards keep the widths of
+/// the design; dock widgets and web widgets bring their own.
 struct NotchWidgetsView: View {
     let size: CGSize
+    @ObservedObject private var overview = UkishimaNotchOverview.shared
     @ObservedObject private var store = UkishimaWidgetStore.shared
+    @ObservedObject private var settings = UkishimaDockSettings.shared
 
     private static let spacing: CGFloat = 10
 
-    private enum Item: Identifiable {
-        case music, web(UkishimaWidget), month, agenda
-
-        var id: String {
-            switch self {
-            case .music: return "music"
-            case .web(let widget): return "web.\(widget.id)"
-            case .month: return "month"
-            case .agenda: return "agenda"
-            }
+    /// Web widgets that were removed in Ichiba drop out on their own.
+    private var visible: [String] {
+        overview.items.filter { id in
+            !id.hasPrefix("web.") || store.widgets.contains { "web.\($0.id)" == id }
         }
-
-        var aspect: CGFloat {
-            switch self {
-            case .music: return 2.0
-            case .web(let widget): return widget.manifest.size.aspect
-            case .month: return 1.1
-            case .agenda: return 1.55
-            }
-        }
-    }
-
-    private var items: [Item] {
-        [.music] + store.widgets.map(Item.web) + [.month, .agenda]
     }
 
     var body: some View {
-        let items = items
-        let height = cardHeight(items)
+        let height = min(UkishimaNotchOverview.designHeight, size.height).rounded(.down)
+        let scale = height / UkishimaNotchOverview.designHeight
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: Self.spacing) {
-                ForEach(items) { item in
-                    card(item, height: height)
-                        .frame(width: (height * item.aspect).rounded(), height: height)
+                ForEach(Array(visible.enumerated()), id: \.element) { item in
+                    cell(item.element, height: height, scale: scale)
                         .clipShape(RoundedRectangle(cornerRadius: UkishimaCardStyle.radius, style: .continuous))
                 }
             }
@@ -56,25 +39,31 @@ struct NotchWidgetsView: View {
         .onAppear { store.reload() }
     }
 
-    /// One height for every card, so they share a line and fit side by side.
-    /// Only when even the minimum does not fit does the row scroll.
-    private func cardHeight(_ items: [Item]) -> CGFloat {
-        let widths = items.reduce(CGFloat(0)) { $0 + $1.aspect }
-        let gaps = Self.spacing * CGFloat(max(0, items.count - 1))
-        let fitting = (size.width - gaps) / max(1, widths)
-        return max(96, min(size.height, fitting)).rounded(.down)
-    }
-
-    @ViewBuilder private func card(_ item: Item, height: CGFloat) -> some View {
-        switch item {
-        case .music: UkishimaMusicCard()
-        case .month: UkishimaMonthCard()
-        case .agenda: UkishimaAgendaCard()
-        case .web(let widget):
+    @ViewBuilder private func cell(_ id: String, height: CGFloat, scale: CGFloat) -> some View {
+        if let card = UkishimaNotchOverview.card(id) {
+            cardView(id)
+                .frame(width: (card.width * scale).rounded(), height: height)
+        } else if id.hasPrefix("web."), let widget = store.widgets.first(where: { "web.\($0.id)" == id }) {
             UkishimaWidgetWebView(widget: widget)
                 .id("\(widget.id)|\(widget.manifest.version ?? "")|\(store.settingsRevision)")
                 .background(UkishimaCardStyle.fill)
                 .accessibilityLabel(widget.manifest.name)
+                .frame(width: (height * widget.manifest.size.aspect).rounded(), height: height)
+        } else {
+            // A dock widget, drawn as in the dock with the card height as its icon size.
+            UkishimaDockWidgetView(id: id, vertical: false, width: settings.width(of: id, on: nil))
+                .environment(\.dockIcon, height)
+                .fixedSize()
+                .frame(height: height)
+        }
+    }
+
+    @ViewBuilder private func cardView(_ id: String) -> some View {
+        switch id {
+        case "card.music": UkishimaMusicCard()
+        case "card.weather": UkishimaWeatherCard()
+        case "card.month": UkishimaMonthCard()
+        default: UkishimaAgendaCard()
         }
     }
 }

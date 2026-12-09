@@ -1,32 +1,27 @@
-# Ukishima-Widgets
+# Ukishima widgets
 
-Ein Widget ist ein Ordner mit einer `manifest.json` und einer HTML-Datei.
-Ukishima zeigt es im Notch-Bereich „Widgets“ an.
+A widget is a folder with a `manifest.json` and an HTML file. Ukishima shows it in the island's overview and in the dock, next to its own built-in widgets.
 
-## Installieren
+## Install
 
-Doppelklick auf eine `.jbwidget`-Datei. Ukishima zeigt, welche Rechte das Widget
-verlangt, und installiert es nach deiner Bestätigung. Ein Widget mit derselben `id`
-wird dabei aktualisiert.
+Double-click a `.jbwidget` file. Ukishima shows which permissions the widget asks for and installs it after you confirm. A widget with the same `id` is updated.
 
-Ohne Paket geht es auch: den Widget-Ordner nach
-`~/Library/Application Support/Ukishima/Widgets/` kopieren.
+Without a package: copy the widget folder to `~/Library/Application Support/Ukishima/Widgets/`.
 
-## Paket bauen
+## Build a package
 
 ```sh
-Tools/ukishima/pack-widget.sh Widgets/uhr
+Tools/ukishima/pack-widget.sh path/to/my-widget
 ```
 
-Das erzeugt `uhr.jbwidget` im aktuellen Ordner. Eine `.jbwidget`-Datei ist ein
-ZIP-Archiv mit der `manifest.json` auf oberster Ebene.
+This writes `my-widget.jbwidget` to the current folder. A `.jbwidget` file is a ZIP archive with `manifest.json` at its top level.
 
 ## manifest.json
 
 ```json
 {
-  "id": "de.jblab.widgets.uhr",
-  "name": "Uhr",
+  "id": "com.example.widgets.my-widget",
+  "name": "My widget",
   "version": "1.0.0",
   "entry": "index.html",
   "sizes": ["medium"],
@@ -34,91 +29,74 @@ ZIP-Archiv mit der `manifest.json` auf oberster Ebene.
 }
 ```
 
-| Feld | Pflicht | Bedeutung |
+| Field | Required | Meaning |
 |---|---|---|
-| `id` | ja | Eindeutige Kennung, z. B. `de.jblab.widgets.uhr` |
-| `name` | ja | Anzeigename |
-| `version` | nein | Version des Widgets |
-| `entry` | nein | Start-Datei im Ordner, Standard `index.html` |
-| `sizes` | nein | `small` (1:1), `medium` (2:1) oder `large` (3:1); die erste zählt |
-| `permissions` | nein | Rechte, siehe unten |
-| `settings` | nein | Einstellungen, die du in Ukishima setzt, siehe unten |
+| `id` | yes | Unique identifier, in reverse domain style |
+| `name` | yes | Display name |
+| `version` | no | Version of the widget |
+| `entry` | no | Start file in the folder, `index.html` by default |
+| `sizes` | no | `small` (1:1), `medium` (2:1) or `large` (3:1); the first one counts |
+| `permissions` | no | Permissions, see below |
+| `settings` | no | Settings the person sets in Ukishima, see below |
 
-## Rechte
+## Permissions
 
-| Recht | Erlaubt |
+| Permission | Allows |
 |---|---|
-| `media` | `host.settings.get(key)` | Wert der Einstellung oder ihr `default` |
-| `host.settings.all()` | alle Einstellungen als Objekt |
-| `host.media.nowPlaying()` |
+| `media` | `host.media.nowPlaying()` |
 | `system` | `host.system.info()` |
-| `network:<host>` | Netzwerkzugriff auf genau diesen Host per HTTPS, z. B. `network:api.open-meteo.com` |
+| `network:<host>` | HTTPS access to exactly this host, for example `network:api.open-meteo.com` |
 
-Ohne `network:`-Recht ist das Netzwerk gesperrt. Dateien lädt ein Widget nur aus seinem eigenen Ordner.
+Without a `network:` permission the network is closed. A widget loads files only from its own folder.
 
-## Einstellungen
+## Settings
 
 ```json
 "settings": [
-  { "key": "ort", "label": "Ort", "type": "text", "default": "Berlin" },
-  { "key": "einheit", "label": "Einheit", "type": "choice", "options": ["°C", "°F"] },
-  { "key": "sekunden", "label": "Sekunden", "type": "toggle", "default": false }
+  { "key": "place", "label": "Place", "type": "text", "default": "Berlin", "placeholder": "e.g. Hamburg" },
+  { "key": "unit", "label": "Unit", "type": "choice", "options": ["°C", "°F"] },
+  { "key": "seconds", "label": "Seconds", "type": "toggle", "default": false }
 ]
 ```
 
-| `type` | Eingabe in Ukishima | Wert im Widget |
+| `type` | Input in Ukishima | Value in the widget |
 |---|---|---|
-| `text` | Textfeld, gespeichert mit Return oder beim Verlassen des Felds | Text |
-| `choice` | Auswahlmenü aus `options` | Text |
-| `toggle` | Schalter | `true` oder `false` |
+| `text` | Text field, saved on Return or when leaving the field | Text |
+| `choice` | Menu with the `options` | Text |
+| `toggle` | Switch | `true` or `false` |
 
-Optional ist `placeholder`: ein Beispieltext, der im leeren Textfeld steht, etwa `"z. B. Hamburg"`.
+The fields appear in Ukishima's settings with the widget. When a value changes, the widget reloads.
 
-Die Felder stehen in den Notch-Einstellungen von Ukishima beim Bereich Widgets. Ändert sich ein Wert,
-lädt das Widget neu.
+## Host API
 
-## host-API
+Every call returns a promise.
 
-Alle Aufrufe liefern ein Promise.
-
-| Aufruf | Ergebnis |
+| Call | Result |
 |---|---|
 | `host.widget.info()` | `{ id, name, version, size }` |
-| `host.storage.get(key)` | gespeicherter Wert oder `null` |
-| `host.storage.set(key, value)` | speichert einen JSON-Wert (max. 64 KB) |
-| `host.settings.get(key)` | Wert der Einstellung oder ihr `default` |
-| `host.settings.all()` | alle Einstellungen als Objekt |
-| `host.media.nowPlaying()` | `{ title, artist, album, isPlaying, elapsed, duration }` oder `null` |
+| `host.storage.get(key)` | Stored value or `null` |
+| `host.storage.set(key, value)` | Stores a JSON value (64 KB at most) |
+| `host.settings.get(key)` | Value of the setting or its `default` |
+| `host.settings.all()` | All settings as one object |
+| `host.media.nowPlaying()` | `{ title, artist, album, isPlaying, elapsed, duration }` or `null` |
 | `host.system.info()` | `{ cpu, memoryUsed, memoryTotal, thermal }` |
-
-## Beispiele
-
-| Ordner | Zeigt | Rechte |
-|---|---|---|
-| `uhr` | Uhrzeit, Datum, laufender Titel; Klick schaltet Sekunden | `media` |
-| `wetter` | Temperatur, Wetterlage, Tageshöchst- und -tiefstwert von Open-Meteo | `network:api.open-meteo.com`, `network:geocoding-api.open-meteo.com` |
-
-Den Ort für `wetter` stellst du in den Notch-Einstellungen von Ukishima beim Bereich Widgets ein.
 
 ## Ichiba
 
-Ichiba (市場) ist das Fenster in Ukishima, in dem man Widgets lädt, aktualisiert und entfernt. Es liest den
-Katalog aus dem öffentlichen Repo `ukishima-app/widgets`. Für die Karten dort kennt `manifest.json` diese
-zusätzlichen Felder:
+Ichiba (市場, "market") is the window in Ukishima for finding, installing and removing widgets. It reads the catalog from the public repository [ukishima-app/widgets](https://github.com/ukishima-app/widgets). For its cards, `manifest.json` knows these extra fields:
 
-| Feld | Inhalt |
+| Field | Content |
 |---|---|
-| `description` | ein bis zwei Sätze für Karte und Detailansicht |
-| `places` | wo das Widget passt: `"notch"`, `"desktop"` (ohne Angabe nur Notch) |
-| `preview` | drei Zeilen für die Vorschau: Beschriftung, Wert, Beschriftung |
-| `changes` | was in dieser Version neu ist |
+| `description` | One or two sentences for the card and the detail view |
+| `category` | Category in Ichiba, for example `Uhr`, `Wetter` or `System` |
+| `places` | Where the widget fits: `"notch"`, `"desktop"` (without it: the notch only) |
+| `preview` | Three lines for the preview: label, value, label |
+| `changes` | What is new in this version |
 
-Veröffentlichen:
+To publish, put the widget folders next to this file and run:
 
 ```sh
 python3 Widgets/publish.py ../Ukishima-Widgets
 ```
 
-Das Skript packt jeden Widget-Ordner als `packages/<id>-<version>.jbwidget`, schreibt `index.json` mit
-SHA-256-Prüfsummen und bricht ab, wenn sich ein Widget geändert hat, die Version aber nicht. Ukishima
-installiert ein Paket aus dem Katalog nur, wenn Prüfsumme, ID, Version und Rechte zum Katalog passen.
+The script packs every widget folder as `packages/<id>-<version>.jbwidget`, writes `index.json` with SHA-256 checksums and stops when a widget changed but its version did not. Ukishima installs a package from the catalog only when checksum, id, version and permissions match the catalog.

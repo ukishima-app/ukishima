@@ -261,3 +261,45 @@ struct UkishimaAgendaCard: View {
         return day + event.start.formatted(time) + " bis " + event.end.formatted(time)
     }
 }
+
+// MARK: - Weather
+
+/// The place, the temperature large, the sky and the day's range below.
+struct UkishimaWeatherCard: View {
+    @ObservedObject private var weather = UkishimaWeather.shared
+
+    var body: some View {
+        let report = weather.report
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(report?.place ?? weather.place)
+                    .font(.system(size: 12))
+                    .foregroundStyle(UkishimaCardStyle.secondary)
+                    .lineLimit(1)
+                Text(report.map { UkishimaWeather.degrees($0.temperature) } ?? "…")
+                    .font(.system(size: 40, weight: .semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+            Spacer(minLength: 6)
+            if let report {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(UkishimaWeather.text(report.code))
+                        .font(.system(size: 12))
+                        .lineLimit(1)
+                    Text("H \(UkishimaWeather.degrees(report.high)) · T \(UkishimaWeather.degrees(report.low))")
+                        .font(.system(size: 12))
+                        .foregroundStyle(UkishimaCardStyle.secondary)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(UkishimaCardStyle.fill)
+        .accessibilityElement(children: .combine)
+        .onAppear { weather.start() }
+    }
+}
