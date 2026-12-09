@@ -3,10 +3,10 @@
 # Copyright (C) 2026 Jakob Benkner
 """Packs every widget in this folder and writes the Ichiba catalog.
 
-Aufruf: python3 Widgets/publish.py <Katalog-Ordner>
+Usage: python3 Widgets/publish.py <catalog-folder>
 
-Der Katalog-Ordner ist ein Checkout von ukishima-app/widgets. Danach dort
-committen und pushen; Ukishima lädt index.json und packages/ von GitHub.
+The catalog folder is a checkout of ukishima-app/widgets. Commit and push
+there afterwards; Ukishima loads index.json and packages/ from GitHub.
 """
 import hashlib
 import json
@@ -30,7 +30,7 @@ def pack(folder, target):
                 continue
             path = os.path.join(root, name)
             if os.path.islink(path):
-                sys.exit(f"publish: Verknüpfung nicht erlaubt: {path}")
+                sys.exit(f"publish: links are not allowed: {path}")
             files.append(path)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in files:
@@ -55,7 +55,7 @@ def sha256(path):
 
 def main():
     if len(sys.argv) != 2:
-        sys.exit("Aufruf: python3 Widgets/publish.py <Katalog-Ordner>")
+        sys.exit("Usage: python3 Widgets/publish.py <catalog-folder>")
     source = os.path.dirname(os.path.abspath(__file__))
     catalog = os.path.abspath(sys.argv[1])
     packages = os.path.join(catalog, "packages")
@@ -80,8 +80,8 @@ def main():
             if not os.path.exists(target):
                 shutil.copyfile(fresh, target)
             elif contents(target) != contents(fresh):
-                sys.exit(f"publish: {name} hat sich geändert, aber Version {manifest['version']} gibt es schon. "
-                         "Bitte die Version im manifest.json erhöhen.")
+                sys.exit(f"publish: {name} has changed, but version {manifest['version']} already exists. "
+                         "Please raise the version in manifest.json.")
         entry = {
             "id": manifest["id"],
             "name": manifest["name"],
@@ -99,8 +99,8 @@ def main():
     readme = os.path.join(catalog, "README.md")
     if not os.path.exists(readme):
         with open(readme, "w", encoding="utf-8") as fh:
-            fh.write("# Ukishima Widgets\n\nDer Katalog für Ichiba, den Widget-Bereich von Ukishima.\n"
-                     "index.json und packages/ entstehen mit Widgets/publish.py aus dem Ukishima-Repo.\n\n"
+            fh.write("# Ukishima Widgets\n\nThe catalog behind Ichiba, the widget market in Ukishima.\n"
+                     "index.json and packages/ are generated with Widgets/publish.py in the Ukishima repository.\n\n"
                      "© 2026 Jakob Benkner · jblab.de\n")
     with open(os.path.join(catalog, "index.json"), "w", encoding="utf-8") as fh:
         json.dump({"version": 1, "widgets": entries, "apps": []}, fh, ensure_ascii=False, indent=2)
