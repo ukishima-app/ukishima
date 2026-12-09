@@ -108,6 +108,13 @@ struct UkishimaDockDisplay: Codable, Equatable {
     /// agenda, music, timer, or "web.<id>" for an installed web widget.
     var widgetPages: [[String]]
 
+    /// A row of keys above the dock, like a function row.
+    var toolbar: Bool?
+    var toolbarShown: Bool { toolbar ?? false }
+    /// Widgets that look different on this display than everywhere else.
+    var widgetStyles: [String: UkishimaWidgetStyle]?
+    var widgetWidths: [String: String]?
+
     var widgets: [String] { widgetPages.flatMap { $0 } }
     func page(of widget: String) -> Int? { widgetPages.firstIndex { $0.contains(widget) } }
 
@@ -115,6 +122,16 @@ struct UkishimaDockDisplay: Codable, Equatable {
     mutating func tidy() {
         let kept = widgetPages.filter { !$0.isEmpty }
         widgetPages = kept.isEmpty ? [[]] : kept
+    }
+}
+
+/// Widget ids in the dock: "clock", or a copy of it as "clock#3f9a2c".
+enum UkishimaWidgetID {
+    /// Marks a drag from the gallery or the tools: always a new widget, never a move.
+    static let newPrefix = "new:"
+
+    static func base(_ id: String) -> String {
+        id.split(separator: "#", maxSplits: 1).first.map(String.init) ?? id
     }
 }
 
@@ -159,13 +176,104 @@ final class UkishimaDockSettings: ObservableObject {
     @Published var widths: [String: String] {
         didSet { Self.defaults.set(widths, forKey: "widths") }
     }
+    /// Colours and options per widget, chosen in Ichiba; the same on every display.
+    /// The keys of the toolbar above the dock, in their order; the same on every display.
+    @Published var toolbarTools: [UkishimaDockTool] {
+        didSet { Self.defaults.set(toolbarTools.map(\.rawValue), forKey: "toolbarTools") }
+    }
+
+    func toggleTool(_ tool: UkishimaDockTool) {
+        if toolbarTools.contains(tool) {
+            toolbarTools.removeAll { $0 == tool }
+        } else {
+            // Kept in the order of the full list, so keys land where one expects them.
+            toolbarTools = UkishimaDockTool.allCases.filter { toolbarTools.contains($0) || $0 == tool }
+        }
+    }
+
+    @Published private(set) var widgetStyles: [String: UkishimaWidgetStyle] {
+        didSet { Self.defaults.set(try? JSONEncoder().encode(widgetStyles), forKey: "widgetStyles") }
+    }
+
+    func style(of widget: String) -> UkishimaWidgetStyle { widgetStyles[widget] ?? UkishimaWidgetStyle() }
+
+    func setStyle(of widget: String, _ change: (inout UkishimaWidgetStyle) -> Void) {
+        var style = style(of: widget)
+        change(&style)
+        widgetStyles[widget] = style
+    }
+    // MARK: Per display
+
+    /// A widget's look on one display: its own there, or the one for every display.
+    func style(of widget: String, on display: String?) -> UkishimaWidgetStyle {
+        if let display, let own = self.display(display).widgetStyles?[widget] { return own }
+        return style(of: widget)
+    }
+
+    func width(of widget: String, on display: String?) -> UkishimaDockWidth {
+        if let display, let raw = self.display(display).widgetWidths?[widget],
+           let own = UkishimaDockWidth(rawValue: raw) { return own }
+        return width(of: widget)
+    }
+
+    /// Every widget's width on one display, for laying out its dock.
+    func widths(on display: String) -> [String: String] {
+        widths.merging(self.display(display).widgetWidths ?? [:]) { _, own in own }
+    }
+
+    func hasOwnLook(_ widget: String, on display: String) -> Bool {
+        let look = self.display(display)
+        return look.widgetStyles?[widget] != nil || look.widgetWidths?[widget] != nil
+    }
+
+    /// On: the widget keeps its current look on this display and changes there
+    /// apart from the others. Off: it follows every other display again.
+    func setOwnLook(_ own: Bool, of widget: String, on display: String) {
+        let style = self.style(of: widget), width = self.width(of: widget)
+        update(display) { look in
+            if own {
+                look.widgetStyles = (look.widgetStyles ?? [:]).merging([widget: style]) { _, new in new }
+                look.widgetWidths = (look.widgetWidths ?? [:]).merging([widget: width.rawValue]) { _, new in new }
+            } else {
+                look.widgetStyles?[widget] = nil
+                look.widgetWidths?[widget] = nil
+            }
+        }
+    }
+
+    /// Changes the look where it applies: on this display if it has its own, else everywhere.
+    func setStyle(of widget: String, on display: String?, _ change: (inout UkishimaWidgetStyle) -> Void) {
+        guard let display, hasOwnLook(widget, on: display) else { return setStyle(of: widget, change) }
+        var style = self.style(of: widget, on: display)
+        change(&style)
+        update(display) { $0.widgetStyles = ($0.widgetStyles ?? [:]).merging([widget: style]) { _, new in new } }
+    }
+
+    func setWidth(_ width: UkishimaDockWidth, of widget: String, on display: String?) {
+        guard let display, hasOwnLook(widget, on: display) else { return setWidth(width, of: widget) }
+        update(display) { $0.widgetWidths = ($0.widgetWidths ?? [:]).merging([widget: width.rawValue]) { _, new in new } }
+    }
+
     /// The widgets Ukishima brings, by category, in the order the gallery shows them.
     static let builtInWidgets: [(id: String, title: String, category: String)] = [
-        ("clock", "Uhr", "Uhr"), ("flipclock", "Klappuhr", "Uhr"), ("analogclock", "Analoguhr", "Uhr"),
-        ("agenda", "Nächster Termin", "Kalender"), ("month", "Woche und Termine", "Kalender"),
-        ("year", "Jahresfortschritt", "Kalender"),
-        ("music", "Musik", "Musik"),
+        ("clock", "Uhr", "Uhr"), ("clock.minimal", "Minimaluhr", "Uhr"), ("clock.matrix", "Matrixuhr", "Uhr"),
+        ("clock.segment", "Neon-Segmentuhr", "Uhr"), ("flipclock", "Klappuhr", "Uhr"),
+        ("analogclock", "Analoguhr minimal", "Uhr"), ("analogclock.modern", "Analoguhr modern", "Uhr"),
+        ("analogclock.classic", "Analoguhr klassisch", "Uhr"),
+        ("date", "Datum", "Kalender"), ("agenda", "Nächster Termin", "Kalender"),
+        ("upcoming", "Anstehend", "Kalender"), ("events", "Nur Termine", "Kalender"), ("daybrowser", "Tag zum Blättern", "Kalender"),
+        ("month", "Woche und Termine", "Kalender"), ("minimonth", "Monatskalender", "Kalender"),
+        ("monthdots", "Monatsfortschritt", "Kalender"), ("year", "Jahresfortschritt", "Kalender"),
+        ("weather", "Wetter", "Wetter"), ("weather.forecast", "Vorhersage", "Wetter"),
+        ("weather.details", "Wetterdetails", "Wetter"), ("weather.sun", "Sonne und Regen", "Wetter"),
+        ("weather.horizon", "Horizont", "Wetter"), ("weather.temp", "Temperatur", "Wetter"),
+        ("weather.symbol", "Wetterlage", "Wetter"), ("weather.wind", "Wind", "Wetter"),
+        ("weather.humidity", "Luftfeuchte", "Wetter"),
+        ("music", "Musik", "Musik"), ("music.vinyl", "Plattenspieler", "Musik"),
+        ("music.tape", "Kassette", "Musik"), ("music.coverplayer", "Cover-Player", "Musik"),
+        ("music.compact", "Kompakter Player", "Musik"), ("music.cover", "Albumcover", "Musik"),
         ("timer", "Fokus-Timer", "Fokus"),
+        ("divider", "Trenner", "Gestaltung"), ("spacer", "Abstand", "Gestaltung"),
         ("cpu", "CPU", "System"), ("cpu.chart", "CPU-Verlauf", "System"),
         ("ram", "Arbeitsspeicher", "System"), ("ram.chart", "Arbeitsspeicher-Verlauf", "System"),
         ("battery", "Akku", "System"), ("disk", "Speicherplatz", "System"), ("network", "Netzwerk", "System"),
@@ -178,6 +286,10 @@ final class UkishimaDockSettings: ObservableObject {
         pinned = d.stringArray(forKey: "pinned") ?? Self.defaultPinned
         folders = d.data(forKey: "folders").flatMap { try? JSONDecoder().decode([UkishimaDockFolder].self, from: $0) } ?? []
         widths = d.dictionary(forKey: "widths") as? [String: String] ?? [:]
+        toolbarTools = (d.stringArray(forKey: "toolbarTools")?.compactMap(UkishimaDockTool.init(rawValue:)))
+            ?? UkishimaDockTool.defaults
+        widgetStyles = d.data(forKey: "widgetStyles")
+            .flatMap { try? JSONDecoder().decode([String: UkishimaWidgetStyle].self, from: $0) } ?? [:]
         template = UkishimaDockDisplay(
             shown: true,
             edge: UkishimaDockEdge(rawValue: d.string(forKey: "edge") ?? "") ?? .bottom,
@@ -263,7 +375,63 @@ final class UkishimaDockSettings: ObservableObject {
     func setWidth(_ width: UkishimaDockWidth, of widget: String) { widths[widget] = width.rawValue }
 
     /// Removes the widget from the display's dock, or adds it to the page that shows now.
+    /// Trenner and Abstand can be in the dock many times: each gets an id of its own.
+    static func isLayoutPiece(_ widget: String) -> Bool {
+        widget == "divider" || widget == "spacer" || widget.hasPrefix("divider.") || widget.hasPrefix("spacer.")
+    }
+
+    /// "divider" from the gallery becomes "divider.3f9a2c" in the dock; anything else stays as it is.
+    static func instance(_ widget: String) -> String {
+        widget == "divider" || widget == "spacer" ? "\(widget).\(UUID().uuidString.prefix(6).lowercased())" : widget
+    }
+
+    /// A widget added from the gallery: as itself the first time, as a copy
+    /// ("clock#3f9a2c") when it is in the dock already. A copy starts with the
+    /// look the gallery's "Anpassen" set, and changes apart from the others.
+    func newCopy(of widget: String, on display: String) -> String {
+        let widget = Self.instance(UkishimaWidgetID.base(widget))
+        guard self.display(display).widgets.contains(widget) else { return widget }
+        let copy = "\(widget)#\(UUID().uuidString.prefix(6).lowercased())"
+        if let style = widgetStyles[widget] { widgetStyles[copy] = style }
+        if let width = widths[widget] { widths[copy] = width }
+        return copy
+    }
+
+    /// Takes a widget and all its copies out of every dock of every setup.
+    func forget(_ widget: String) {
+        var all = setups
+        for (setup, displays) in all {
+            for (display, var look) in displays {
+                let before = look.widgets.count
+                // Trenner and Abstand go as a whole family: "divider.3f9a2c" belongs to "divider".
+                let family = widget == "divider" || widget == "spacer"
+                look.widgetPages = look.widgetPages.map { page in
+                    page.filter { id in
+                        let base = UkishimaWidgetID.base(id)
+                        return !(base == widget || (family && base.hasPrefix(widget + ".")))
+                    }
+                }
+                if look.widgets.count != before {
+                    look.tidy()
+                    all[setup]?[display] = look
+                }
+            }
+        }
+        if all != setups { setups = all }
+    }
+
+    /// Adds a widget to the page shown now, again and again if wanted.
+    func add(_ widget: String, on display: String) {
+        let copy = newCopy(of: widget, on: display)
+        let current = widgetPage[display] ?? 0
+        update(display) { look in
+            if look.widgetPages.isEmpty { look.widgetPages = [[copy]] }
+            else { look.widgetPages[min(max(0, current), look.widgetPages.count - 1)].append(copy) }
+        }
+    }
+
     func toggleWidget(_ widget: String, on display: String) {
+        let widget = Self.instance(widget)
         let current = widgetPage[display] ?? 0
         update(display) { look in
             if let page = look.page(of: widget) {
@@ -274,6 +442,20 @@ final class UkishimaDockSettings: ObservableObject {
             } else {
                 look.widgetPages[min(max(0, current), look.widgetPages.count - 1)].append(widget)
             }
+        }
+    }
+
+    /// Puts the widget on a page of the display's dock; the page after the last is a new one.
+    func place(_ widget: String, onPage page: Int, on display: String) {
+        if !self.display(display).widgets.contains(widget) {
+            update(display) { look in
+                if look.widgetPages.isEmpty || look.widgetPages == [[]] { look.widgetPages = [[]] }
+                if page >= look.widgetPages.count { look.widgetPages.append([widget]) } else { look.widgetPages[page].append(widget) }
+                look.tidy()
+            }
+            widgetPage[display] = min(page, self.display(display).widgetPages.count - 1)
+        } else {
+            moveWidget(widget, toPage: page, on: display)
         }
     }
 
@@ -297,6 +479,28 @@ final class UkishimaDockSettings: ObservableObject {
     }
 
     /// Puts the widget on another page; the page after the last is a new one.
+    /// Puts a widget on a page at a position, from anywhere: the gallery, its
+    /// own page or another one. A page past the last starts a new page.
+    func insert(_ widget: String, onPage page: Int, at index: Int, on display: String) {
+        // From the gallery or the tools it is new; from a page it moves.
+        let widget = widget.hasPrefix(UkishimaWidgetID.newPrefix)
+            ? newCopy(of: String(widget.dropFirst(UkishimaWidgetID.newPrefix.count)), on: display)
+            : Self.instance(widget)
+        update(display) { look in
+            var pages = look.widgetPages
+            var target = page, position = index
+            if let from = pages.firstIndex(where: { $0.contains(widget) }), let at = pages[from].firstIndex(of: widget) {
+                pages[from].remove(at: at)
+                if from == target, at < position { position -= 1 }
+            }
+            if target >= pages.count { pages.append([]); target = pages.count - 1 }
+            pages[target].insert(widget, at: min(max(0, position), pages[target].count))
+            look.widgetPages = pages
+            look.tidy()
+        }
+        widgetPage[display] = min(page, self.display(display).widgetPages.count - 1)
+    }
+
     func moveWidget(_ widget: String, toPage target: Int, on display: String) {
         var shown = target
         update(display) { look in
@@ -525,6 +729,8 @@ final class UkishimaDockController: NSObject {
         var size = CGSize(width: 400, height: 76)
         var shown = true
         var lastNearEdge = Date.distantPast
+        /// A shrink waits for the bar's own animation, so the window never cuts it off.
+        var pendingShrink: DispatchWorkItem?
         init(panel: UkishimaDockPanel) { self.panel = panel }
     }
 
@@ -613,7 +819,8 @@ final class UkishimaDockController: NSObject {
                                       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = false
+        // The system's window shadow follows the bar's rounded shape and lifts it off the desktop.
+        panel.hasShadow = true
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)))
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         panel.hidesOnDeactivate = false
@@ -623,7 +830,29 @@ final class UkishimaDockController: NSObject {
     }
 
     fileprivate func resize(_ size: CGSize, screen number: Int) {
-        guard let placement = placements[number], size.width > 0, size.height > 0, size != placement.size else { return }
+        guard let placement = placements[number], size.width > 0, size.height > 0 else { return }
+        placement.pendingShrink?.cancel()
+        placement.pendingShrink = nil
+        guard size != placement.size else { return }
+        // Only the length changes, as when turning to a shorter widget page: the
+        // bar animates in, so the window follows once it has arrived.
+        let vertical = edge(of: number).isVertical
+        let shorter = vertical
+            ? size.width == placement.size.width && size.height < placement.size.height
+            : size.height == placement.size.height && size.width < placement.size.width
+        if shorter {
+            let work = DispatchWorkItem { [weak placement] in
+                MainActor.assumeIsolated {
+                    guard let placement else { return }
+                    placement.size = size
+                    placement.pendingShrink = nil
+                    UkishimaDockController.shared.place(number)
+                }
+            }
+            placement.pendingShrink = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.34, execute: work)
+            return
+        }
         placement.size = size
         place(number)
     }
@@ -654,6 +883,7 @@ final class UkishimaDockController: NSObject {
     private func place(_ number: Int) {
         guard let placement = placements[number], let target = frame(for: number, visible: placement.shown) else { return }
         placement.panel.setFrame(target, display: true)
+        placement.panel.invalidateShadow()
     }
 
     /// With automatic hiding, each dock comes back when the pointer reaches
@@ -732,7 +962,7 @@ final class UkishimaDockMenu: NSObject {
             UkishimaDockSettings.shared.enabled.toggle()
         }
     }
-    @objc private func openSettings() { UkishimaDockSettingsWindow.shared.show() }
+    @objc private func openSettings() { UkishimaDockSettingsRoute.open() }
     @objc private func switchToSystemDock() { UkishimaDockSwitch.toSystemDock() }
 }
 

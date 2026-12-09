@@ -288,7 +288,7 @@ struct MenuPanelView: View {
         let bannerHeight = updates.state.showsMenuPanelBanner
             ? (max(updateBannerHeight, 48) + 12)
             : 0
-        return 180 + bannerHeight
+        return 180 + UkishimaMenuArt.extraHeight + bannerHeight
     }
 
     private var estimatedNavigableContentHeight: CGFloat {
@@ -453,7 +453,7 @@ struct MenuPanelView: View {
     }
 
     private var header: some View {
-        MenuPanelHeader()
+        UkishimaMenuHeader { MenuPanelHeader() }
     }
 
     private var footer: some View {

@@ -163,7 +163,7 @@ enum SettingsDirectory {
             })
         let featured = [
             SettingsSidebarSection(id: 0, title: categories.essentials,
-                                   items: Array(core.prefix(3)) + island + Array(core.dropFirst(3))),
+                                   items: Array(core.prefix(3)) + island + [UkishimaDockSidebar.item] + Array(core.dropFirst(3))),
             SettingsSidebarSection(id: 4, title: categories.utilities, items: byGroup.utilities),
             SettingsSidebarSection(id: 6, title: hub.groupSound, items: sound + byGroup.sound),
             SettingsSidebarSection(id: 7, title: hub.groupEnergyDisplay, items: energy),

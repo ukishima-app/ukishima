@@ -617,9 +617,10 @@ struct SettingsView: View {
         case .shelf: ShelfSettings()
         case .shortcuts: ShortcutsSettings()
         case .advanced: AdvancedSettings()
+        case .ukishimaDock: UkishimaDockSettingsPage()
         case .about: AboutSettings()
         case .releaseNotes: ReleaseNotesSettings()
-        case .support: SupportSettings()
+        case .support: UkishimaSupportPage()
         }
     }
 }
@@ -784,9 +785,6 @@ struct AboutSettings: View {
                 Button(l10n.s.reviewIntro) {
                     appDelegate()?.showOnboarding()
                 }
-                Button(l10n.s.reviewHighlights) {
-                    appDelegate()?.showUpdateHighlights(isReview: true)
-                }
                 Link(l10n.s.viewOnGitHub, destination: AppInfo.repositoryURL)
             }
             Text(AppInfo.copyright)
@@ -795,6 +793,7 @@ struct AboutSettings: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 20)
+        .background(UkishimaAboutBackdrop())
     }
 }
 

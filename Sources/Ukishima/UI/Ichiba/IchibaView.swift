@@ -12,30 +12,28 @@ enum IchibaStyle {
 }
 
 struct IchibaView: View {
+    /// Path entries for a dock widget's editor: "dock:clock", "dock:web.<id>".
+    static let dockPrefix = "dock:"
     @ObservedObject var model: IchibaModel
     @ObservedObject private var store = UkishimaWidgetStore.shared
 
     var body: some View {
-        NavigationStack(path: $model.path) {
-            IchibaListView(model: model)
-                .navigationDestination(for: String.self) { id in
-                    IchibaDetailView(model: model, id: id)
-                }
-        }
-        .searchable(text: $model.query, placement: .toolbar, prompt: "Widgets und Apps suchen")
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Picker("Bereich", selection: Binding(get: { model.tab },
-                                                      set: { model.tab = $0; model.path.removeAll() })) {
-                    ForEach(IchibaTab.allCases) { tab in
-                        Text(tab.title).tag(tab)
+        NavigationSplitView {
+            IchibaSidebar(model: model)
+                .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 260)
+        } detail: {
+            NavigationStack(path: $model.path) {
+                IchibaListView(model: model)
+                    .navigationDestination(for: String.self) { id in
+                        if id.hasPrefix(Self.dockPrefix) {
+                            UkishimaIchibaWidgetEditor(id: String(id.dropFirst(Self.dockPrefix.count)))
+                        } else {
+                            IchibaDetailView(model: model, id: id)
+                        }
                     }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
             }
         }
+        .searchable(text: $model.query, placement: .toolbar, prompt: "Widgets und Apps suchen")
         .alert("„\(model.pendingInstall?.name ?? "")“ installieren?",
                isPresented: Binding(get: { model.pendingInstall != nil },
                                     set: { if !$0 { model.pendingInstall = nil } }),
@@ -80,18 +78,43 @@ private struct IchibaListView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
+                if let category = model.ukishimaCategory {
+                    UkishimaWidgetGallery(display: UkishimaDockScreens.mainID,
+                                          edit: { model.path.append(IchibaView.dockPrefix + $0) },
+                                          query: model.query, includesWeb: false,
+                                          category: category, showsEdit: false)
+                    // Widgets from the online catalog join the full list, after Ukishima's own.
+                    let more = model.items(for: .widgets).filter { $0.installed == nil }
+                    if category.isEmpty, !more.isEmpty {
+                        Text("Zum Laden").font(.title2.weight(.semibold)).padding(.top, 8)
+                        LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
+                            ForEach(more) { item in IchibaCard(model: model, item: item) }
+                        }
+                    }
+                } else {
                 if model.tab == .widgets, case .failed(let reason) = model.state {
                     IchibaNotice(text: "Der Katalog ist gerade nicht erreichbar. \(reason)",
                                  action: "Erneut versuchen") { Task { await model.load() } }
                 }
+                if model.tab == .installed {
+                    // What is in use: Ukishima's own widgets in a dock, then the ones installed from the catalog.
+                    if !UkishimaWidgetCatalog.usedIDs.isEmpty {
+                        Text("Im Dock").font(.title2.weight(.semibold))
+                        UkishimaWidgetGallery(display: UkishimaDockScreens.mainID,
+                                              edit: { model.path.append(IchibaView.dockPrefix + $0) },
+                                              query: model.query, includesWeb: false, usedOnly: true, showsEdit: false)
+                        if !items.isEmpty { Text("Aus dem Katalog").font(.title2.weight(.semibold)).padding(.top, 8) }
+                    }
+                }
                 if items.isEmpty {
-                    emptyState
+                    if !(model.tab == .installed && !UkishimaWidgetCatalog.usedIDs.isEmpty) { emptyState }
                 } else {
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
                         ForEach(items) { item in
                             IchibaCard(model: model, item: item)
                         }
                     }
+                }
                 }
             }
             .padding(.horizontal, 32)
@@ -102,27 +125,47 @@ private struct IchibaListView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .bottom, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(model.tab.title)
-                    .font(.largeTitle.weight(.bold))
-                Text(subtitle)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            if model.tab != .apps {
-                Button("Datei installieren …") { model.chooseFile() }
-                    .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
-            }
+        // Text left, drawing right, side by side: nothing sits on top of the lines.
+        // The drawing gives way first when the window gets narrow.
+        HStack(alignment: .bottom, spacing: 32) {
+            headerText
+                .layoutPriority(1)
+            Spacer(minLength: 0)
+            UkishimaIchibaBanner()
         }
     }
 
+    private var headerText: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.largeTitle.weight(.bold))
+            Text(subtitle)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 460, alignment: .leading)
+            if (model.ukishimaCategory ?? "") == "", model.tab != .apps {
+                Button("Datei installieren …") { model.chooseFile() }
+                    .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
+                    .padding(.top, 12)
+            }
+        }
+        .frame(minWidth: 280, alignment: .leading)
+    }
+
+    private var title: String {
+        guard let category = model.ukishimaCategory else { return model.tab == .widgets ? "Katalog" : model.tab.title }
+        return category.isEmpty ? "Alle Widgets" : category
+    }
+
     private var subtitle: String {
+        if model.ukishimaCategory != nil {
+            return "Alle Widgets für das Dock. Anpassen kannst du sie in den Einstellungen unter Ukishima-Dock."
+        }
         switch model.tab {
-        case .widgets: return "Für die Notch und die Desktop-Leiste. Vor jeder Installation siehst du, was ein Widget darf."
+        case .widgets: return "Für die Notch und das Dock. Vor jeder Installation siehst du, was ein Widget darf."
         case .apps: return "Erweiterungen, die mehr können als ein Widget."
-        case .installed: return "Alles, was gerade in Ukishima installiert ist."
+        case .installed: return "Alle Widgets in deinen Docks, alles aus dem Katalog und alle Erweiterungen."
         }
     }
 
@@ -146,9 +189,9 @@ private struct IchibaListView: View {
                     ContentUnavailableView {
                         Label("Noch nichts installiert", systemImage: "tray")
                     } description: {
-                        Text("Widgets lädst du im Bereich Widgets.")
+                        Text("Widgets lädst du im Katalog.")
                     } actions: {
-                        Button("Zu den Widgets") { model.tab = .widgets; model.path.removeAll() }
+                        Button("Zum Katalog") { model.ukishimaCategory = ""; model.path.removeAll() }
                             .buttonStyle(IchibaPillStyle(kind: .primary, width: nil))
                     }
                 }
@@ -317,10 +360,10 @@ private struct IchibaActionButton: View {
                 .buttonStyle(IchibaPillStyle(kind: .accent, width: IchibaStyle.buttonWidth))
                 .disabled(busy)
         case .installed:
-            Button("Installiert") {}
+            // Installed: removable right here; the alert asks first.
+            Button("Deinstallieren") { model.pendingRemoval = item }
                 .buttonStyle(IchibaPillStyle(kind: .neutral, width: IchibaStyle.buttonWidth))
-                .allowsHitTesting(false)
-                .accessibilityLabel("Installiert")
+                .disabled(busy)
         }
     }
 
@@ -376,7 +419,9 @@ private struct IchibaDetailView: View {
                         }
                         Spacer(minLength: 0)
                         HStack(spacing: 8) {
-                            if item.installed != nil {
+                            if let widget = item.installed {
+                                Button("Im Dock anpassen") { UkishimaDockSettingsRoute.open(widget: "web.\(widget.id)") }
+                                    .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
                                 Button("Entfernen") { model.pendingRemoval = item }
                                     .buttonStyle(IchibaPillStyle(kind: .neutral, width: 128))
                             }
@@ -441,5 +486,75 @@ private struct IchibaDetailView: View {
         case .available:
             return publisher + "Version \(item.shownVersion)"
         }
+    }
+}
+
+// MARK: - Dock widget editor
+
+/// A dock widget's editor as a page in Ichiba.
+private struct UkishimaIchibaWidgetEditor: View {
+    let id: String
+
+    var body: some View {
+        ScrollView {
+            UkishimaWidgetEditor(id: id, display: UkishimaDockScreens.mainID)
+                .frame(maxWidth: 620, alignment: .leading)
+                .padding(32)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .navigationTitle(UkishimaWidgetCatalog.title(id))
+    }
+}
+
+// MARK: - Sidebar
+
+/// Where Ichiba can show: Ukishima's own widgets by category, the catalog,
+/// apps and what is installed.
+private struct IchibaSidebar: View {
+    @ObservedObject var model: IchibaModel
+
+    private enum Place: Hashable {
+        case ukishima(String)
+        case tab(IchibaTab)
+    }
+
+    private static let categoryIcons: [String: String] = [
+        "Uhr": "clock", "Kalender": "calendar", "Wetter": "cloud.sun", "Musik": "music.note", "Fokus": "timer", "System": "cpu", "Gestaltung": "rectangle.split.3x1",
+    ]
+
+    var body: some View {
+        List(selection: selection) {
+            Section("Katalog") {
+                Label("Alle Widgets", systemImage: "square.grid.2x2").tag(Place.ukishima(""))
+                ForEach(UkishimaWidgetCatalog.categories(includesWeb: false),
+                        id: \.self) { category in
+                    Label(category, systemImage: Self.categoryIcons[category] ?? "square").tag(Place.ukishima(category))
+                }
+            }
+            Section("Erweiterungen") {
+                Label("Apps", systemImage: "puzzlepiece.extension").tag(Place.tab(.apps))
+            }
+            Section("Auf diesem Mac") {
+                Label("Installiert", systemImage: "tray.full").tag(Place.tab(.installed))
+            }
+        }
+        .listStyle(.sidebar)
+    }
+
+    private var selection: Binding<Place?> {
+        Binding(get: {
+            if let category = model.ukishimaCategory { return .ukishima(category) }
+            return .tab(model.tab)
+        }, set: { place in
+            guard let place else { return }
+            model.path.removeAll()
+            switch place {
+            case .ukishima(let category):
+                model.ukishimaCategory = category
+            case .tab(let tab):
+                model.ukishimaCategory = nil
+                model.tab = tab
+            }
+        })
     }
 }

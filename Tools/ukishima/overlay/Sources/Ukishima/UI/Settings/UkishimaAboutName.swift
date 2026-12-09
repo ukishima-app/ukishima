@@ -27,6 +27,7 @@ struct UkishimaNameSection: View {
                 parts: "市 ichi: Markt · 場 ba: Ort",
                 text: "Im Ichiba holst du dir Widgets und bald auch Apps für Ukishima.")
         }
+        UkishimaOriginSection()
     }
 }
 
@@ -52,5 +53,28 @@ private struct UkishimaNameRow: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Where Ukishima comes from: a fork of Vorssaint, under the same license.
+struct UkishimaOriginSection: View {
+    private static let upstream = URL(string: "https://github.com/vorssaint/vorssaint-utils")!
+    private static let license = URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")!
+
+    var body: some View {
+        Section("Herkunft") {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Ukishima ist ein Fork von Vorssaint").font(.headline)
+                Text("Die Grundfunktionen und die Basis der App stammen aus Vorssaint (© 2026 Vorssaint): das Panel in der Menüleiste, die Dynamic Island, die Werkzeuge für Fenster, Bildschirm und Ton und die Systemanzeigen. Ukishima ergänzt das eigene Dock, die Widgets, das Ichiba und die Einführung. Beide stehen unter der GNU General Public License, Version 3 oder später.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 2)
+            HStack(spacing: 16) {
+                Link("Vorssaint auf GitHub", destination: Self.upstream)
+                Link("Lizenz (GPL-3.0)", destination: Self.license)
+            }
+        }
     }
 }

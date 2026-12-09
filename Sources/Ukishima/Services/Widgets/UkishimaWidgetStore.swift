@@ -21,6 +21,8 @@ struct UkishimaWidgetManifest: Codable, Equatable {
     var preview: [String]?
     /// What changed in this version, for Ichiba.
     var changes: String?
+    /// Where it belongs among the dock's widgets: "Uhr", "Kalender", "Wetter" and so on.
+    var category: String?
 
     var entryFile: String { entry ?? "index.html" }
 
@@ -148,6 +150,24 @@ final class UkishimaWidgetStore: ObservableObject {
 
     private init() {
         reload()
+        // After init: removing goes through `shared`, which is still being made here.
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { UkishimaWidgetStore.shared.retireBuiltInDuplicates() }
+        }
+    }
+
+    /// Widgets that Ukishima now brings itself. Copies installed from the
+    /// catalog earlier are removed once, together with their place in the dock.
+    private static let retired: Set<String> = ["de.jblab.widgets.uhr", "de.jblab.widgets.wetter"]
+
+    @MainActor
+    private func retireBuiltInDuplicates() {
+        let old = widgets.filter { Self.retired.contains($0.id) }
+        guard !old.isEmpty else { return }
+        for widget in old {
+            try? UkishimaWidgetInstaller.remove(widget)
+            UkishimaDockSettings.shared.forget("web.\(widget.id)")
+        }
     }
 
     func reload() {

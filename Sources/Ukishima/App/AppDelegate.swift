@@ -96,6 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         MainActor.assumeIsolated {
             UkishimaDockController.shared.start()
             UkishimaLauncherController.shared.start()
+            UkishimaWelcome.shared.showIfNeeded()
         }
         // UNUserNotificationCenter aborts in a process without a bundle;
         // guard keeps ad-hoc runs of the bare binary alive for probing.
@@ -2335,9 +2336,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             window.makeKeyAndOrderFront(nil)
             return
         }
-        let host = NSHostingController(rootView: OnboardingView(mode: mode) { [weak self] in
+        let host = NSHostingController(rootView: UkishimaTourView(onboarding: true) { [weak self] in
             self?.markOnboardingComplete()
             self?.onboardingWindow?.close()
+            UserDefaults.standard.set(true, forKey: "ukishimaWelcomeShown")
         })
         host.sizingOptions = .preferredContentSize
         let window = NSWindow(contentViewController: host)
@@ -2366,12 +2368,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     /// Beta updates only introduce their new feature; other update surfaces
     /// retain their own release gates.
     private func presentUpdateIntros() {
-        if showWhatsNewIfNeeded() { return }
-        if showUpdateHighlightsIfNeeded() { return }
-        if !AppInfo.isBeta {
-            if showSupportUpdateIntroIfNeeded() { return }
-            if showUpdateShowcaseIntroIfNeeded() { return }
-        }
+        // Ukishima shows none of the core's news, highlight or support windows.
         showBrightnessUpdatePromptIfNeeded()
     }
 

@@ -112,6 +112,10 @@ HOOK_FILES = {
     "Sources/Ukishima/App/AppDelegate.swift",
     "Sources/Ukishima/Services/Update/UpdateService.swift",
     "Sources/Ukishima/UI/Settings/SettingsView.swift",
+    "Sources/Ukishima/UI/Settings/FeatureVisibilitySupport.swift",
+    "Sources/Ukishima/UI/Settings/SettingsDirectory.swift",
+    "Sources/Ukishima/UI/MenuPanel/MenuPanelView.swift",
+    "Sources/Ukishima/UI/Onboarding/OnboardingView.swift",
 }
 # Core files the overlay may replace outright: texts and brand images only.
 OVERLAY_REPLACES = {
@@ -153,9 +157,10 @@ def main():
 
     app = os.path.join(dst, "Sources", "Ukishima", "Core", "AppInfo.swift")
     patch(app, [
-        (r'static let copyright = "[^"]*"', 'static let copyright = "© 2026 Jakob Benkner · jblab.de"'),
+        (r'static let copyright = "[^"]*"', 'static let copyright = "© 2026 Jakob Benkner · jblab.de · auf Basis von Vorssaint"'),
         (r'static let websiteURL = URL\(string: "[^"]*"\)!', f'static let websiteURL = URL(string: "{WEBSITE}")!'),
-        (r'static let coffeeURL = URL\(string: "[^"]*"\)!', f'static let coffeeURL = URL(string: "{WEBSITE}")!'),
+        # Donations go to the Vorssaint team, whose work Ukishima is built on.
+        (r'static let coffeeURL = URL\(string: "[^"]*"\)!', 'static let coffeeURL = URL(string: "https://buymeacoffee.com/vorssaint")!'),
         (r'static let discordURL = URL\(string: "[^"]*"\)!', f'static let discordURL = URL(string: "{WEBSITE}")!'),
         (r'static let socialURL = URL\(string: "[^"]*"\)!', f'static let socialURL = URL(string: "{WEBSITE}")!'),
     ])
@@ -267,6 +272,59 @@ def main():
          r"                UkishimaAboutTitle()\n"),
         (r"(            Section \{\n                aboutContent\n            \}\n)",
          r"\1\n            UkishimaNameSection()\n"),
+    ])
+    # The Ukishima dock gets a settings page of its own, under the basics.
+    patch(os.path.join(ui, "UI", "Settings", "FeatureVisibilitySupport.swift"), [
+        (r"(    case shortcuts, advanced, about, releaseNotes, support)\n", r"\1, ukishimaDock\n"),
+        (r"(        case \.general, \.features, \.shortcuts, \.advanced, \.about, \.releaseNotes, \.support)(:)",
+         r"\1, .ukishimaDock\2"),
+    ])
+    patch(os.path.join(ui, "UI", "Settings", "SettingsView.swift"), [
+        (r"(        case \.about: AboutSettings\(\)\n)", r"        case .ukishimaDock: UkishimaDockSettingsPage()\n\1"),
+        # The support page points to the Vorssaint team.
+        (r"case \.support: SupportSettings\(\)", "case .support: UkishimaSupportPage()"),
+    ])
+    patch(os.path.join(ui, "UI", "Settings", "SettingsDirectory.swift"), [
+        (r"items: Array\(core\.prefix\(3\)\) \+ island \+ Array\(core\.dropFirst\(3\)\)",
+         r"items: Array(core.prefix(3)) + island + [UkishimaDockSidebar.item] + Array(core.dropFirst(3))"),
+    ])
+    # Ukishima's line drawings: bundled, behind the menu panel header,
+    # and a welcome window on the first start.
+    patch(os.path.join(dst, "build.sh"), [
+        (r'(cp -R Resources/FinderNewFileTemplates "\$STAGE/Contents/Resources/"\n)',
+         r'\1[ -d Resources/Illustrations ] && cp -R Resources/Illustrations "$STAGE/Contents/Resources/"\n'),
+    ])
+    patch(os.path.join(ui, "UI", "MenuPanel", "MenuPanelView.swift"), [
+        (r"(    private var header: some View \{\n)        MenuPanelHeader\(\)\n",
+         r"\1        UkishimaMenuHeader { MenuPanelHeader() }\n"),
+        (r"return 180 \+ bannerHeight", "return 180 + UkishimaMenuArt.extraHeight + bannerHeight"),
+    ])
+    patch(os.path.join(ui, "App", "AppDelegate.swift"), [
+        (r"(            UkishimaLauncherController\.shared\.start\(\)\n)",
+         r"\1            UkishimaWelcome.shared.showIfNeeded()\n"),
+        # The first setup is the tour, with language, features and permissions in it.
+        (r"NSHostingController\(rootView: OnboardingView\(mode: mode\) \{ \[weak self\] in\n",
+         r"NSHostingController(rootView: UkishimaTourView(onboarding: true) { [weak self] in\n"),
+        (r"(            self\?\.markOnboardingComplete\(\)\n            self\?\.onboardingWindow\?\.close\(\)\n)",
+         r'\1            UserDefaults.standard.set(true, forKey: "ukishimaWelcomeShown")\n'),
+    ])
+    # The tour shows the core setup's feature and permission forms.
+    patch(os.path.join(ui, "UI", "Onboarding", "OnboardingView.swift"), [
+        (r"private struct PurposeStep: View", "struct PurposeStep: View"),
+        (r"private struct SelectedPermissionsStep: View", "struct SelectedPermissionsStep: View"),
+    ])
+    # The About card shows the landscape drawing behind it.
+    patch(os.path.join(ui, "UI", "Settings", "SettingsView.swift"), [
+        (r"(        \.frame\(maxWidth: \.infinity\)\n        \.padding\(\.vertical, 20\)\n)(    \}\n\}\n\n// MARK: - Release notes)",
+         r"\1        .background(UkishimaAboutBackdrop())\n\2"),
+    ])
+    # No news, highlight or support windows from the core after updates.
+    patch(os.path.join(ui, "App", "AppDelegate.swift"), [
+        (r"(    private func presentUpdateIntros\(\) \{\n)        if showWhatsNewIfNeeded\(\) \{ return \}\n        if showUpdateHighlightsIfNeeded\(\) \{ return \}\n        if !AppInfo\.isBeta \{\n            if showSupportUpdateIntroIfNeeded\(\) \{ return \}\n            if showUpdateShowcaseIntroIfNeeded\(\) \{ return \}\n        \}\n",
+         r"\1        // Ukishima shows none of the core's news, highlight or support windows.\n"),
+    ])
+    patch(os.path.join(ui, "UI", "Settings", "SettingsView.swift"), [
+        (r"                Button\(l10n\.s\.reviewHighlights\) \{\n                    appDelegate\(\)\?\.showUpdateHighlights\(isReview: true\)\n                \}\n", ""),
     ])
     # In the system dock, Ukishima's own icon switches back to the Ukishima dock.
     patch(os.path.join(ui, "App", "AppDelegate.swift"), [

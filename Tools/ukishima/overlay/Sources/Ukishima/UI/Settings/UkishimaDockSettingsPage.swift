@@ -1,0 +1,618 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Jakob Benkner
+
+import AppKit
+import SwiftUI
+
+/// The tabs of the dock's settings page.
+enum UkishimaDockSettingsTab: String, CaseIterable, Identifiable {
+    case layout, widgets, apps, behavior
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .layout: return "Darstellung"
+        case .widgets: return "Widgets"
+        case .apps: return "Apps"
+        case .behavior: return "Verhalten"
+        }
+    }
+}
+
+/// Opens the dock's page in Ukishima's settings, on a tab or straight at
+/// one widget's editor.
+@MainActor
+final class UkishimaDockSettingsRoute: ObservableObject {
+    static let shared = UkishimaDockSettingsRoute()
+    @Published var tab: UkishimaDockSettingsTab?
+    @Published var widget: String?
+
+    static func open(tab: UkishimaDockSettingsTab? = nil, widget: String? = nil) {
+        shared.tab = widget == nil ? tab : .widgets
+        shared.widget = widget
+        SettingsRouter.shared.page = .ukishimaDock
+        appDelegate()?.openSettingsWindow()
+    }
+}
+
+/// The dock's row in the settings sidebar, under the basics.
+enum UkishimaDockSidebar {
+    static var item: SettingsSidebarItem {
+        SettingsSidebarItem(id: .page(.ukishimaDock), destination: FeatureSettingsDestination(.ukishimaDock),
+                            title: "Ukishima-Dock", icon: "dock.rectangle")
+    }
+}
+
+/// A widget the editor sheet is open for.
+private struct EditedWidget: Identifiable {
+    let id: String
+}
+
+struct UkishimaDockSettingsPage: View {
+    @ObservedObject private var settings = UkishimaDockSettings.shared
+    @ObservedObject private var route = UkishimaDockSettingsRoute.shared
+    @State private var tab: UkishimaDockSettingsTab = .layout
+    @State private var selected = UkishimaDockScreens.mainID
+    @State private var edited: EditedWidget?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Ukishima-Dock").font(.title2.bold())
+                    Text("Apps und Widgets in einer Leiste, für jeden Bildschirm und jede Einrichtung eigens eingestellt.")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 12)
+                Toggle("Ukishima-Dock anzeigen", isOn: enabledBinding)
+                    .labelsHidden().toggleStyle(.switch)
+                    .accessibilityLabel("Ukishima-Dock anzeigen")
+            }
+            Picker("Bereich", selection: $tab) {
+                ForEach(UkishimaDockSettingsTab.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    switch tab {
+                    case .layout: UkishimaDockLayoutTab(selected: $selected)
+                    case .widgets: UkishimaDockWidgetsTab(selected: $selected, edit: { edited = EditedWidget(id: $0) })
+                    case .apps: UkishimaDockAppsTab()
+                    case .behavior: UkishimaDockBehaviorTab()
+                    }
+                }
+                .disabled(!settings.enabled)
+                .padding(.bottom, 22)
+            }
+            .id(tab)
+        }
+        .padding(.horizontal, 22).padding(.top, 22)
+        .sheet(item: $edited) { widget in
+            UkishimaWidgetEditorSheet(id: widget.id, display: selected)
+        }
+        .onAppear(perform: consumeRoute)
+        .onChange(of: route.tab) { _, _ in consumeRoute() }
+        .onChange(of: route.widget) { _, _ in consumeRoute() }
+    }
+
+    private func consumeRoute() {
+        if let target = route.tab { tab = target; route.tab = nil }
+        if let widget = route.widget {
+            tab = .widgets
+            route.widget = nil
+            DispatchQueue.main.async { edited = EditedWidget(id: widget) }
+        }
+    }
+
+    private var enabledBinding: Binding<Bool> {
+        Binding(get: { settings.enabled }, set: { on in
+            if on, UkishimaDockSwitch.inSystemDock { UkishimaDockSwitch.toUkishimaDock() } else { settings.enabled = on }
+        })
+    }
+}
+
+// MARK: - Displays
+
+/// The connected displays, in the order macOS lists them.
+@MainActor
+enum UkishimaDockScreens {
+    static var mainID: String { NSScreen.screens.first.map(UkishimaDockSettings.displayID) ?? "" }
+
+    static func title(_ screen: NSScreen) -> String {
+        screen == NSScreen.screens.first ? "\(screen.localizedName) (Haupt)" : screen.localizedName
+    }
+}
+
+/// One card per display, drawn in its proportions with its dock on it. Only
+/// shown with more than one display.
+struct UkishimaDockScreenPicker: View {
+    @Binding var selected: String
+    @ObservedObject private var settings = UkishimaDockSettings.shared
+    @State private var screens = NSScreen.screens
+
+    var body: some View {
+        Group {
+            if screens.count > 1 {
+                SettingsCard(title: "Bildschirm") {
+                    HStack(spacing: 10) {
+                        ForEach(Array(screens.enumerated()), id: \.offset) { _, screen in
+                            let id = UkishimaDockSettings.displayID(screen)
+                            UkishimaChoiceCard(title: UkishimaDockScreens.title(screen), selected: selected == id) {
+                                selected = id
+                            } picture: {
+                                UkishimaScreenPicture(aspect: screen.frame.width / max(1, screen.frame.height),
+                                                      look: settings.display(id), selected: selected == id)
+                            }
+                        }
+                    }
+                    Text("Diese Einrichtung mit \(screens.count) Bildschirmen merkt sich ihre Einstellungen. Beim An- und Abstecken wechseln sie von selbst.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .onAppear(perform: refresh)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            refresh()
+        }
+    }
+
+    private func refresh() {
+        screens = NSScreen.screens
+        if !screens.contains(where: { UkishimaDockSettings.displayID($0) == selected }) {
+            selected = UkishimaDockScreens.mainID
+        }
+    }
+}
+
+// MARK: - Darstellung
+
+private struct UkishimaDockLayoutTab: View {
+    @Binding var selected: String
+    @ObservedObject private var settings = UkishimaDockSettings.shared
+
+    private var look: UkishimaDockDisplay { settings.display(selected) }
+
+    var body: some View {
+        UkishimaDockScreenPicker(selected: $selected)
+
+        SettingsCard(title: "Position") {
+            SettingsRow(symbol: "display", title: "Dock auf diesem Bildschirm",
+                        caption: "Aus, bleibt dieser Bildschirm ohne Ukishima-Dock.") {
+                Toggle("Dock auf diesem Bildschirm", isOn: binding(\.shown, relayout: true)).labelsHidden()
+            }
+            HStack(spacing: 10) {
+                ForEach(UkishimaDockEdge.allCases) { edge in
+                    UkishimaChoiceCard(title: edge.title, selected: look.edge == edge) {
+                        settings.update(selected, relayout: true) { $0.edge = edge }
+                    } picture: {
+                        UkishimaEdgePicture(edge: edge, selected: look.edge == edge)
+                    }
+                }
+            }
+            .disabled(!look.shown)
+        }
+
+        SettingsCard(title: "Inhalt") {
+            HStack(spacing: 10) {
+                ForEach([UkishimaDockContent.apps, .mixed, .widgets], id: \.self) { content in
+                    UkishimaChoiceCard(title: content.title, selected: look.content == content) {
+                        settings.update(selected) { $0.content = content }
+                    } picture: {
+                        UkishimaContentPicture(content: content, selected: look.content == content)
+                    }
+                }
+            }
+            Text("So kann ein Bildschirm nur Apps zeigen, ein anderer nur Widgets.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .disabled(!look.shown)
+
+        SettingsCard(title: "Größe") {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 78), spacing: 10)], spacing: 10) {
+                ForEach(UkishimaDockSize.allCases) { size in
+                    let chosen = look.iconSize == nil && look.size == size
+                    UkishimaChoiceCard(title: size.title, selected: chosen) {
+                        settings.update(selected) { $0.size = size; $0.iconSize = nil }
+                    } picture: {
+                        UkishimaSizePicture(icon: size.icon, selected: chosen)
+                    }
+                }
+            }
+            SettingsRow(symbol: "arrow.up.and.down", title: "Eigene Höhe",
+                        caption: "Oder an der Oberkante des Docks ziehen.") {
+                HStack(spacing: 8) {
+                    Slider(value: sizeBinding, in: Double(UkishimaDockSize.iconRange.lowerBound)...Double(UkishimaDockSize.iconRange.upperBound))
+                        .frame(width: 150)
+                        .accessibilityLabel("Eigene Höhe")
+                    Text("\(Int(look.icon)) pt").monospacedDigit().foregroundStyle(.secondary)
+                        .frame(width: 48, alignment: .trailing)
+                }
+            }
+        }
+        .disabled(!look.shown)
+
+        SettingsCard(title: "Werkzeugleiste") {
+            SettingsRow(symbol: "rectangle.topthird.inset.filled", title: "Werkzeugleiste über dem Dock",
+                        caption: look.edge == .bottom
+                            ? "Eine zweite Reihe mit Tasten für Helligkeit, Lautstärke, Bildschirmfoto und mehr."
+                            : "Nur für ein Dock an der unteren Kante.") {
+                Toggle("Werkzeugleiste über dem Dock", isOn: Binding(get: { look.toolbarShown },
+                                                                    set: { on in settings.update(selected) { $0.toolbar = on } }))
+                    .labelsHidden()
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
+                ForEach(UkishimaDockTool.allCases) { tool in
+                    let on = settings.toolbarTools.contains(tool)
+                    Button { settings.toggleTool(tool) } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: tool.symbol)
+                                .font(.system(size: 12, weight: .medium))
+                                .frame(width: 26, height: 20)
+                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(on ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.12)))
+                                .foregroundStyle(on ? Color.accentColor : .secondary)
+                            Text(tool.title).foregroundStyle(on ? .primary : .secondary)
+                            Spacer(minLength: 0)
+                            Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(on ? Color.accentColor : .secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .disabled(!look.toolbarShown || look.edge != .bottom)
+            Text("Die Tasten gelten für alle Bildschirme. Lautstärke und Helligkeit wiederholen sich beim Gedrückthalten.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .disabled(!look.shown)
+
+        SettingsCard(title: "Hintergrund") {
+            UkishimaBackgroundPreview(look: look)
+            SettingsRow(symbol: "circle.lefthalf.filled", title: "Deckkraft",
+                        caption: "Gilt nur für die Leiste. Widgets bleiben deckend.") {
+                HStack(spacing: 8) {
+                    Slider(value: opacityBinding, in: 0.3...1).frame(width: 150)
+                        .accessibilityLabel("Deckkraft")
+                    Text("\(Int((look.opacity * 100).rounded())) %").monospacedDigit().foregroundStyle(.secondary)
+                        .frame(width: 48, alignment: .trailing)
+                }
+            }
+            SettingsRow(symbol: "camera.filters", title: "Milchglas",
+                        caption: "Der Schreibtisch scheint verschwommen durch, mit Lichtkante oben.") {
+                Toggle("Milchglas", isOn: Binding(get: { look.usesGlass },
+                                                  set: { value in settings.update(selected) { $0.glass = value } }))
+                    .labelsHidden()
+            }
+        }
+        .disabled(!look.shown)
+    }
+
+    private func binding<Value>(_ path: WritableKeyPath<UkishimaDockDisplay, Value>, relayout: Bool = false) -> Binding<Value> {
+        Binding(get: { look[keyPath: path] },
+                set: { value in settings.update(selected, relayout: relayout) { $0[keyPath: path] = value } })
+    }
+
+    private var sizeBinding: Binding<Double> {
+        Binding(get: { Double(look.icon) },
+                set: { value in settings.update(selected) { $0.iconSize = value.rounded() } })
+    }
+
+    private var opacityBinding: Binding<Double> {
+        Binding(get: { look.opacity },
+                set: { value in settings.update(selected) { $0.backgroundOpacity = value >= 0.995 ? nil : (value * 100).rounded() / 100 } })
+    }
+}
+
+// MARK: - Widgets
+
+private struct UkishimaDockWidgetsTab: View {
+    @Binding var selected: String
+    let edit: (String) -> Void
+    @ObservedObject private var settings = UkishimaDockSettings.shared
+
+    private var look: UkishimaDockDisplay { settings.display(selected) }
+
+    var body: some View {
+        UkishimaDockScreenPicker(selected: $selected)
+
+        SettingsCard(title: "Im Dock") {
+            if !look.showsWidgets {
+                SettingsRow(symbol: "eye.slash", title: "Dieser Bildschirm zeigt nur Apps",
+                            caption: "Widgets erscheinen erst, wenn der Inhalt sie einschließt.") {
+                    Button("Widgets zeigen") { settings.update(selected) { $0.content = .mixed } }
+                        .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
+                }
+            }
+            UkishimaDockLayoutTools(display: selected)
+            ForEach(Array(look.widgetPages.enumerated()), id: \.offset) { index, page in
+                VStack(alignment: .leading, spacing: 6) {
+                    if look.widgetPages.count > 1 {
+                        Text("Seite \(index + 1)").font(.subheadline.weight(.medium))
+                    }
+                    UkishimaDockPageStrip(widgets: page, page: index, display: selected, edit: edit)
+                }
+            }
+            UkishimaDockNewPageDrop(page: look.widgetPages.count, display: selected)
+            Text("Ein Klick passt ein Widget an, Ziehen ordnet es um oder legt es auf eine andere Seite. Entfernen über das Minus, das beim Darüberfahren erscheint.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        SettingsCard(title: "Widgets hinzufügen") {
+            UkishimaWidgetGallery(display: selected, edit: edit)
+            HStack {
+                Text("Weitere Widgets gibt es in Ichiba, dem Widget-Markt von Ukishima.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 12)
+                Button("Ichiba öffnen") { IchibaWindowController.shared.show() }
+                    .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
+            }
+        }
+    }
+}
+
+/// One widget page as the dock draws it, each widget live and clickable.
+private struct UkishimaDockPageStrip: View {
+    let widgets: [String]
+    let page: Int
+    let display: String
+    let edit: (String) -> Void
+    @ObservedObject private var settings = UkishimaDockSettings.shared
+    @State private var targeted = false
+    @State private var targetedWidget: String?
+    @State private var hovered: String?
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                if widgets.isEmpty {
+                    Text("Noch keine Widgets")
+                        .font(.callout).foregroundStyle(.white.opacity(0.7))
+                        .frame(height: 44).padding(.horizontal, 8)
+                }
+                ForEach(widgets, id: \.self) { id in
+                    // A plain tap target rather than a button, so a drag starts at once.
+                    UkishimaDockWidgetView(id: id, vertical: false, width: settings.width(of: id, on: display), display: display)
+                        .allowsHitTesting(false)
+                        .contentShape(Rectangle())
+                        .onTapGesture { if !UkishimaDockSettings.isLayoutPiece(id) { edit(id) } }
+                        .overlay(alignment: .topLeading) {
+                            if hovered == id {
+                                Button { withAnimation(.easeOut(duration: 0.2)) { settings.toggleWidget(id, on: display) } } label: {
+                                    Image(systemName: "minus")
+                                        .font(.system(size: 9, weight: .heavy))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 18, height: 18)
+                                        .background(Circle().fill(Color(white: 0.35)))
+                                        .overlay(Circle().strokeBorder(.black.opacity(0.6), lineWidth: 1))
+                                        .contentShape(Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .offset(x: -5, y: -5)
+                                .help("Aus dem Dock entfernen")
+                                .accessibilityLabel("\(UkishimaWidgetCatalog.title(id)) entfernen")
+                                .transition(.opacity)
+                            }
+                        }
+                        .onHover { inside in
+                            withAnimation(.easeOut(duration: 0.12)) { hovered = inside ? id : (hovered == id ? nil : hovered) }
+                        }
+                    .draggable(id) {
+                        UkishimaDockWidgetView(id: id, vertical: false, width: settings.width(of: id, on: display), display: display)
+                            .environment(\.dockIcon, 44)
+                            .environment(\.colorScheme, .dark)
+                    }
+                    // Dropped on a widget, the new one goes before it; a line shows where.
+                    .overlay(alignment: .leading) {
+                        if targetedWidget == id {
+                            Capsule().fill(Color.accentColor).frame(width: 3).padding(.vertical, 2).offset(x: -5.5)
+                        }
+                    }
+                    .dropDestination(for: String.self) { items, _ in
+                        guard let widget = items.first, widget != id, let at = widgets.firstIndex(of: id) else { return false }
+                        withAnimation(.easeOut(duration: 0.2)) { settings.insert(widget, onPage: page, at: at, on: display) }
+                        return true
+                    } isTargeted: { inside in targetedWidget = inside ? id : (targetedWidget == id ? nil : targetedWidget) }
+                    .help("\(UkishimaWidgetCatalog.title(id)) anpassen")
+                    .accessibilityLabel("\(UkishimaWidgetCatalog.title(id)) anpassen")
+                    .contextMenu {
+                        Button("Anpassen …") { edit(id) }
+                        Button("Nach links") { settings.move(id, by: -1, on: display) }
+                            .disabled(settings.isFirstOnPage(id, on: display))
+                        Button("Nach rechts") { settings.move(id, by: 1, on: display) }
+                            .disabled(settings.isLastOnPage(id, on: display))
+                        Divider()
+                        Button("Entfernen") { settings.toggleWidget(id, on: display) }
+                    }
+                }
+            }
+            .padding(10)
+            .environment(\.dockIcon, 44)
+            .environment(\.colorScheme, .dark)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.black, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.accentColor, lineWidth: 2)
+                .opacity(targeted && targetedWidget == nil ? 1 : 0)
+        }
+        // Dropped anywhere else on the page, it goes to the end.
+        .dropDestination(for: String.self) { items, _ in
+            guard let widget = items.first else { return false }
+            withAnimation(.easeOut(duration: 0.2)) { settings.insert(widget, onPage: page, at: widgets.count, on: display) }
+            return true
+        } isTargeted: { targeted = $0 }
+    }
+}
+
+/// Trenner and Abstand right above the pages: drag one between two widgets,
+/// or click it to put it at the end of the page shown now.
+private struct UkishimaDockLayoutTools: View {
+    let display: String
+    @ObservedObject private var settings = UkishimaDockSettings.shared
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Werkzeuge").font(.subheadline).foregroundStyle(.secondary)
+            tool("divider", title: "Trenner") {
+                Capsule().fill(Color.primary.opacity(0.6)).frame(width: 2, height: 14)
+            }
+            tool("spacer", title: "Abstand") {
+                Image(systemName: "arrow.left.and.right").font(.system(size: 11, weight: .semibold))
+            }
+            Text("Ziehen zwischen zwei Widgets oder klicken für das Ende der Seite.")
+                .font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func tool<Glyph: View>(_ id: String, title: String, @ViewBuilder glyph: () -> Glyph) -> some View {
+        let page = settings.widgetPage[display] ?? 0
+        let mark = glyph()
+        return Button {
+            let look = settings.display(display)
+            let target = min(page, max(0, look.widgetPages.count - 1))
+            withAnimation(.easeOut(duration: 0.2)) {
+                settings.insert(id, onPage: target, at: look.widgetPages.indices.contains(target) ? look.widgetPages[target].count : 0, on: display)
+            }
+        } label: {
+            HStack(spacing: 6) {
+                mark.frame(width: 14, height: 14)
+                Text(title)
+            }
+        }
+        .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
+        .draggable(UkishimaWidgetID.newPrefix + id) {
+            HStack(spacing: 6) { mark.frame(width: 14, height: 14); Text(title) }
+                .font(.system(size: 13, weight: .semibold))
+                .padding(.horizontal, 14).frame(height: 30)
+                .background(Capsule().fill(Color.secondary.opacity(0.25)))
+        }
+        .help("\(title): ziehen oder klicken")
+    }
+}
+
+/// An empty strip under the pages: a widget dropped here opens a new page.
+private struct UkishimaDockNewPageDrop: View {
+    let page: Int
+    let display: String
+    @ObservedObject private var settings = UkishimaDockSettings.shared
+    @State private var targeted = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "plus.rectangle.on.rectangle")
+            Text("Hierher ziehen für eine neue Seite")
+        }
+        .font(.callout)
+        .foregroundStyle(targeted ? Color.accentColor : .secondary)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .fill(targeted ? Color.accentColor.opacity(0.08) : Color.secondary.opacity(0.06)))
+        .dropDestination(for: String.self) { items, _ in
+            guard let widget = items.first else { return false }
+            withAnimation(.easeOut(duration: 0.2)) { settings.insert(widget, onPage: page, at: 0, on: display) }
+            return true
+        } isTargeted: { targeted = $0 }
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Apps
+
+private struct UkishimaDockAppsTab: View {
+    @ObservedObject private var settings = UkishimaDockSettings.shared
+
+    var body: some View {
+        SettingsCard(title: "Im Dock behalten") {
+            ForEach(settings.pinned, id: \.self) { token in
+                if token.hasPrefix(UkishimaDockFolder.prefix),
+                   let folder = settings.folder(String(token.dropFirst(UkishimaDockFolder.prefix.count))) {
+                    SettingsRow(symbol: "folder", title: folder.name,
+                                caption: folder.apps.isEmpty ? "Leer" : "\(folder.apps.count) Apps") {
+                        Button("Umbenennen …") { settings.askToRename(folder: folder.id) }
+                            .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
+                        removeButton("Ordner entfernen") { settings.remove(folder: folder.id) }
+                    }
+                } else {
+                    HStack(spacing: 12) {
+                        Image(nsImage: UkishimaAppInfo.icon(token))
+                            .resizable().frame(width: 26, height: 26)
+                        Text(UkishimaAppInfo.name(token))
+                        Spacer(minLength: 12)
+                        removeButton("Aus dem Dock entfernen") { settings.unpin(token) }
+                    }
+                }
+            }
+            HStack {
+                Text("Apps lassen sich auch aus dem Finder aufs Dock ziehen.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 12)
+                Button("App hinzufügen …") { settings.chooseApps() }
+                    .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
+            }
+        }
+    }
+
+    private func removeButton(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "minus")
+                .font(.system(size: 11, weight: .bold))
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(Color.secondary.opacity(0.16)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+
+/// Name and icon of an app by its bundle ID.
+@MainActor
+enum UkishimaAppInfo {
+    static func url(_ bundleID: String) -> URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) }
+
+    static func name(_ bundleID: String) -> String {
+        guard let url = url(bundleID) else { return bundleID }
+        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+    }
+
+    static func icon(_ bundleID: String) -> NSImage {
+        guard let url = url(bundleID) else { return NSWorkspace.shared.icon(for: .application) }
+        return NSWorkspace.shared.icon(forFile: url.path)
+    }
+}
+
+// MARK: - Verhalten
+
+private struct UkishimaDockBehaviorTab: View {
+    @ObservedObject private var settings = UkishimaDockSettings.shared
+
+    var body: some View {
+        SettingsCard(title: "Ein- und Ausblenden") {
+            SettingsRow(symbol: "rectangle.bottomhalf.inset.filled", title: "Automatisch ausblenden",
+                        caption: "Das Dock kommt, sobald der Zeiger die Kante erreicht.") {
+                Toggle("Automatisch ausblenden", isOn: $settings.autoHide).labelsHidden()
+            }
+        }
+        SettingsCard(title: "System-Dock") {
+            SettingsRow(symbol: "arrow.left.arrow.right", title: "Zum System-Dock wechseln",
+                        caption: "Zurück geht es mit einem Klick auf das Ukishima-Symbol im System-Dock.") {
+                Button("Wechseln") { UkishimaDockSwitch.toSystemDock() }
+                    .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
+            }
+            SettingsRow(symbol: "dock.arrow.down.rectangle", title: "System-Dock an derselben Kante",
+                        caption: "Bleibt ausgeblendet, solange das Ukishima-Dock dort läuft. An anderen Kanten bleibt es, wie es ist.") {
+                EmptyView()
+            }
+        }
+    }
+}

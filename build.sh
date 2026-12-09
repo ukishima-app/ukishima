@@ -767,6 +767,7 @@ for lproj in Resources/FinderNewFileExtension/*.lproj(N); do
     cp -R "$lproj" "$FINDER_EXTENSION/Contents/Resources/"
 done
 cp -R Resources/FinderNewFileTemplates "$STAGE/Contents/Resources/"
+[ -d Resources/Illustrations ] && cp -R Resources/Illustrations "$STAGE/Contents/Resources/"
 cp CHANGELOG.md "$STAGE/Contents/Resources/CHANGELOG.md"
 for lproj in Resources/*.lproj(N); do
     cp -R "$lproj" "$STAGE/Contents/Resources/"

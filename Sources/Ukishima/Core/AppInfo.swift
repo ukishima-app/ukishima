@@ -6,10 +6,10 @@ import Foundation
 /// Static identity of the app, shared by UI, notifications and tooling.
 enum AppInfo {
     static let name = "Ukishima"
-    static let copyright = "© 2026 Jakob Benkner · jblab.de"
+    static let copyright = "© 2026 Jakob Benkner · jblab.de · auf Basis von Vorssaint"
     static let websiteURL = URL(string: "https://jblab.de")!
     static let repositoryURL = URL(string: "https://github.com/ukishima-app/ukishima")!
-    static let coffeeURL = URL(string: "https://jblab.de")!
+    static let coffeeURL = URL(string: "https://buymeacoffee.com/vorssaint")!
     static let discordURL = URL(string: "https://jblab.de")!
     static let socialURL = URL(string: "https://jblab.de")!
 

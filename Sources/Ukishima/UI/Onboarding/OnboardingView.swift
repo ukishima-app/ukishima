@@ -214,7 +214,7 @@ private struct WelcomeStep: View {
 /// Presets are quick starts, while the catalog below allows an exact choice.
 /// Both use the Features hub's own names and descriptions so setup stays
 /// consistent with what the person can change later.
-private struct PurposeStep: View {
+struct PurposeStep: View {
     @ObservedObject private var l10n = L10n.shared
     @Binding var selectedFeatures: Set<AppFeature>
     @Binding var selectedPreset: FeaturePreset?
@@ -428,7 +428,7 @@ private struct PurposeStep: View {
     }
 }
 
-private struct SelectedPermissionsStep: View {
+struct SelectedPermissionsStep: View {
     @ObservedObject private var l10n = L10n.shared
     @State private var showingOtherPermissions = false
     let features: Set<AppFeature>

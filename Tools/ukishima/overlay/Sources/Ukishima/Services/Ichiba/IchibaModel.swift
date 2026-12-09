@@ -71,7 +71,7 @@ struct IchibaItem: Identifiable, Equatable {
     }
 
     var placesText: String {
-        places.map { $0 == "desktop" ? "Desktop-Leiste" : "Notch" }.joined(separator: " · ")
+        places.map { $0 == "desktop" ? "Dock" : "Notch" }.joined(separator: " · ")
     }
 
     /// Short form for cards: "Musik", "Netzwerk", "Keine".
@@ -95,6 +95,8 @@ final class IchibaModel: ObservableObject {
     enum LoadState: Equatable { case idle, loading, loaded, failed(String) }
 
     @Published var tab: IchibaTab = .widgets
+    /// Set while the sidebar shows Ukishima's own widgets: "" for all, or one category.
+    @Published var ukishimaCategory: String? = ""
     @Published var query = ""
     @Published var path: [String] = []
     @Published private(set) var catalog: [IchibaEntry] = []

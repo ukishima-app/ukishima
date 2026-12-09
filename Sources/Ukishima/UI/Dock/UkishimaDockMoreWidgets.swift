@@ -7,6 +7,7 @@ import SwiftUI
 
 /// Hours and minutes on two dark cards, split across the middle like a flip clock.
 struct UkishimaDockFlipClock: View {
+    @Environment(\.dockWidgetLook) private var look
     let vertical: Bool
     let width: UkishimaDockWidth
     @Environment(\.dockIcon) private var icon
@@ -30,10 +31,10 @@ struct UkishimaDockFlipClock: View {
 
     private func card(_ digits: String) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: icon * 0.2, style: .continuous).fill(DockMetrics.tile)
+            RoundedRectangle(cornerRadius: icon * 0.2, style: .continuous).fill(look.background)
             Text(digits)
                 .font(.system(size: icon * 0.56, weight: .bold, design: .rounded).monospacedDigit())
-                .foregroundStyle(.white)
+                .foregroundStyle(look.background.ukishimaLuminance > 0.18 ? Color(white: 0.08) : Color.white)
             Rectangle().fill(Color.black.opacity(0.55)).frame(height: max(1, icon * 0.025))
         }
     }
@@ -41,6 +42,7 @@ struct UkishimaDockFlipClock: View {
 
 /// A round clock face with hour, minute and a red second hand.
 struct UkishimaDockAnalogClock: View {
+    @Environment(\.dockWidgetLook) private var look
     let vertical: Bool
     @Environment(\.dockIcon) private var icon
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -52,20 +54,19 @@ struct UkishimaDockAnalogClock: View {
             let minute = Double(parts.minute ?? 0) + second / 60
             let hour = Double((parts.hour ?? 0) % 12) + minute / 60
             DockTile(vertical: vertical, width: icon, fill: .clear) {
+                let dial = look.style.dialStyle ?? "minimal"
+                // Modern is always dark, classic always light; minimal follows the option.
+                let light = dial == "classic" || (dial == "minimal" && (look.style.lightFace ?? true))
+                let faceColor = light ? Color(white: 0.96) : (dial == "modern" && look.style.background == nil ? Color(white: 0.12) : look.background)
+                let ink: Color = light ? .black : .white
                 ZStack {
-                    Circle().fill(Color(white: 0.96))
-                    ForEach(0..<12, id: \.self) { tick in
-                        Capsule().fill(Color.black.opacity(tick % 3 == 0 ? 0.8 : 0.35))
-                            .frame(width: max(1, icon * 0.025), height: icon * (tick % 3 == 0 ? 0.08 : 0.05))
-                            .offset(y: -icon * 0.4)
-                            .rotationEffect(.degrees(Double(tick) * 30))
-                    }
-                    hand(length: 0.24, width: 0.05, angle: hour * 30, color: .black)
-                    hand(length: 0.34, width: 0.035, angle: minute * 6, color: .black)
+                    DockClockDial(style: dial, size: icon * 0.92, light: light, face: faceColor, ink: ink)
+                    hand(length: 0.24, width: 0.05, angle: hour * 30, color: ink)
+                    hand(length: 0.34, width: 0.035, angle: minute * 6, color: ink)
                     if !reduceMotion {
-                        hand(length: 0.36, width: 0.015, angle: second * 6, color: DockMetrics.accentOnBlack)
+                        hand(length: 0.36, width: 0.015, angle: second * 6, color: look.accent)
                     }
-                    Circle().fill(Color.black).frame(width: icon * 0.06)
+                    Circle().fill(ink).frame(width: icon * 0.06)
                 }
                 .padding(icon * 0.04)
             }
@@ -86,6 +87,7 @@ struct UkishimaDockAnalogClock: View {
 
 /// The week with today marked, and the next events beside it.
 struct UkishimaDockWeekAgenda: View {
+    @Environment(\.dockWidgetLook) private var look
     let vertical: Bool
     let width: UkishimaDockWidth
     @ObservedObject private var calendar = NotchCalendarService.shared
@@ -105,12 +107,11 @@ struct UkishimaDockWeekAgenda: View {
                 } else if DockWidgetWidths.stacks("month", width, icon: icon) {
                     // Two rows: the week, then the next events under it.
                     VStack(alignment: .leading, spacing: icon * 0.06) {
-                        week(now, busy: Set(groups.map(\.day)), compact: false, scale: 0.62)
-                            .frame(maxWidth: .infinity)
+                        week(now, busy: Set(groups.map(\.day)), compact: false, scale: 0.72, spread: true)
                         // The week takes about half the height; what is left holds one or two events.
                         ForEach(events.prefix(max(1, DockDensity(icon).rows - 2))) { event in
                             HStack(spacing: 6) {
-                                Capsule().fill(Color(red: event.color.red, green: event.color.green, blue: event.color.blue))
+                                Capsule().fill(look.readable(DockCalendar.color(event)))
                                     .frame(width: 2.5, height: icon * 0.14)
                                 Text(event.title.isEmpty ? "Ohne Titel" : event.title).fontWeight(.semibold)
                                 Spacer(minLength: 4)
@@ -124,8 +125,9 @@ struct UkishimaDockWeekAgenda: View {
                     .padding(DockMetrics.inset(icon))
                     .frame(maxHeight: .infinity)
                 } else {
+                    // Narrow: the week on its own, across the tile. Otherwise the week and the next events beside it.
                     HStack(spacing: icon * 0.18) {
-                        week(now, busy: Set(groups.map(\.day)), compact: width == .narrow)
+                        week(now, busy: Set(groups.map(\.day)), compact: false, spread: width == .narrow)
                         if width != .narrow {
                             VStack(alignment: .leading, spacing: 2) {
                                 if events.isEmpty {
@@ -133,8 +135,7 @@ struct UkishimaDockWeekAgenda: View {
                                 } else {
                                     ForEach(events.prefix(rows)) { event in
                                         HStack(spacing: 6) {
-                                            Capsule().fill(Color(red: event.color.red, green: event.color.green,
-                                                                 blue: event.color.blue))
+                                            Capsule().fill(look.readable(DockCalendar.color(event)))
                                                 .frame(width: 2.5, height: icon * 0.2)
                                             Text(event.title.isEmpty ? "Ohne Titel" : event.title)
                                                 .fontWeight(.semibold)
@@ -165,7 +166,7 @@ struct UkishimaDockWeekAgenda: View {
     }
 
     /// Seven days from Monday, initials over dates; today in red, a dot under busy days.
-    private func week(_ now: Date, busy: Set<Date>, compact: Bool, scale: CGFloat = 1) -> some View {
+    private func week(_ now: Date, busy: Set<Date>, compact: Bool, scale: CGFloat = 1, spread: Bool = false) -> some View {
         var calendar = Calendar.current
         calendar.firstWeekday = 2
         let start = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? calendar.startOfDay(for: now)
@@ -179,23 +180,30 @@ struct UkishimaDockWeekAgenda: View {
                 VStack(spacing: 2) {
                     Text(day.formatted(.dateTime.weekday(.narrow)))
                         .font(.system(size: max(9, icon * 0.15), weight: .semibold))
-                        .foregroundStyle(today ? DockMetrics.accentOnBlack : DockMetrics.secondary)
+                        .foregroundStyle(today ? look.accent : DockMetrics.secondary)
+                    // Two digits must always fit: the circle grows with the date, never cuts it.
                     Text(day.formatted(.dateTime.day()))
                         .font(.system(size: max(11, icon * (compact ? 0.36 : 0.2)), weight: .semibold).monospacedDigit())
-                        .foregroundStyle(today && !compact ? .white : .white)
-                        .frame(width: compact ? nil : size, height: compact ? nil : size)
-                        .background(Circle().fill(today && !compact ? DockMetrics.accentOnBlack : .clear))
-                    Circle().fill(Color.white.opacity(busy.contains(calendar.startOfDay(for: day)) ? 0.7 : 0))
+                        .foregroundStyle(today && !compact ? look.onAccent : DockMetrics.ink)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, compact ? 0 : 2)
+                        .frame(minWidth: compact ? nil : size, minHeight: compact ? nil : size)
+                        .background(Capsule().fill(today && !compact ? look.accent : .clear))
+                    Circle().fill(DockMetrics.ink.opacity(busy.contains(calendar.startOfDay(for: day)) ? 0.7 : 0))
                         .frame(width: 3, height: 3)
                 }
+                .frame(maxWidth: spread ? .infinity : nil)
             }
         }
+        .frame(maxWidth: spread ? .infinity : nil)
         .accessibilityHidden(true)
     }
 }
 
 /// The year as dots, one per day, with the days left.
 struct UkishimaDockYearProgress: View {
+    @Environment(\.dockWidgetLook) private var look
     let vertical: Bool
     let width: UkishimaDockWidth
     @Environment(\.dockIcon) private var icon
@@ -219,7 +227,7 @@ struct UkishimaDockYearProgress: View {
                             let rect = CGRect(x: CGFloat(column) * step, y: CGFloat(row) * step, width: dot, height: dot)
                             let shade = index < passed ? 0.85 : index == passed ? 1 : 0.22
                             context.fill(Path(ellipseIn: rect),
-                                         with: .color(index == passed ? DockMetrics.accentOnBlack : .white.opacity(shade)))
+                                         with: .color(index == passed ? look.accent : DockMetrics.ink.opacity(shade)))
                         }
                     }
                     .frame(height: icon * 0.46)
@@ -264,6 +272,7 @@ private struct MetricsUser: ViewModifier {
 
 /// CPU, memory or battery as a ring with the percentage inside.
 struct UkishimaDockRing: View {
+    @Environment(\.dockWidgetLook) private var look
     let kind: String
     let vertical: Bool
     @ObservedObject private var metrics = UkishimaSystemMetrics.shared
@@ -272,21 +281,21 @@ struct UkishimaDockRing: View {
     var body: some View {
         let (value, tint, symbol, name): (Double, Color, String, String) = {
             switch kind {
-            case "ram": return (metrics.memory, MetricTint.ram, "memorychip", "Arbeitsspeicher")
-            case "battery": return (metrics.battery ?? 0, MetricTint.battery,
+            case "ram": return (metrics.memory, look.readable(look.customAccent ?? MetricTint.ram), "memorychip", "Arbeitsspeicher")
+            case "battery": return (metrics.battery ?? 0, look.readable(look.customAccent ?? MetricTint.battery),
                                     metrics.charging ? "bolt.fill" : "battery.100", "Akku")
-            default: return (metrics.cpu, MetricTint.cpu, "cpu", "CPU")
+            default: return (metrics.cpu, look.readable(look.customAccent ?? MetricTint.cpu), "cpu", "CPU")
             }
         }()
         DockTile(vertical: vertical, width: icon) {
             ZStack {
-                Circle().stroke(Color.white.opacity(0.14), lineWidth: icon * 0.07)
+                Circle().stroke(DockMetrics.ink.opacity(0.14), lineWidth: icon * 0.07)
                 Circle().trim(from: 0, to: value)
                     .stroke(tint, style: StrokeStyle(lineWidth: icon * 0.07, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(.easeOut(duration: 0.4), value: value)
                 VStack(spacing: 0) {
-                    Image(systemName: symbol).font(.system(size: icon * 0.14, weight: .semibold)).foregroundStyle(tint)
+                    Image(systemName: symbol).font(.system(size: icon * 0.14, weight: .semibold)).foregroundStyle(look.symbolColor(tint))
                     Text(kind == "battery" && metrics.battery == nil ? "–" : "\(Int((value * 100).rounded()))%")
                         .font(.system(size: icon * 0.2, weight: .bold).monospacedDigit())
                 }
@@ -302,6 +311,7 @@ struct UkishimaDockRing: View {
 
 /// A line of the last minute or so for CPU or memory.
 struct UkishimaDockChart: View {
+    @Environment(\.dockWidgetLook) private var look
     let kind: String
     let vertical: Bool
     let width: UkishimaDockWidth
@@ -312,7 +322,7 @@ struct UkishimaDockChart: View {
         let memory = kind == "ram.chart"
         let history = memory ? metrics.memoryHistory : metrics.cpuHistory
         let value = memory ? metrics.memory : metrics.cpu
-        let tint = memory ? MetricTint.ram : MetricTint.cpu
+        let tint = look.readable(look.customAccent ?? (memory ? MetricTint.ram : MetricTint.cpu))
         let name = memory ? "Arbeitsspeicher" : "CPU"
         DockTile(vertical: vertical, width: DockWidgetWidths.value(kind, width, icon: icon)) {
             if vertical {
@@ -344,6 +354,7 @@ struct UkishimaDockChart: View {
 
 /// Free space on the startup disk, with a bar of what is used.
 struct UkishimaDockDisk: View {
+    @Environment(\.dockWidgetLook) private var look
     let vertical: Bool
     let width: UkishimaDockWidth
     @ObservedObject private var metrics = UkishimaSystemMetrics.shared
@@ -355,7 +366,7 @@ struct UkishimaDockDisk: View {
         DockTile(vertical: vertical, width: DockWidgetWidths.value("disk", width, icon: icon)) {
             VStack(alignment: .leading, spacing: icon * 0.06) {
                 HStack(spacing: 4) {
-                    Image(systemName: "internaldrive").foregroundStyle(MetricTint.ram)
+                    Image(systemName: "internaldrive").foregroundStyle(look.symbolColor(look.readable(look.customAccent ?? MetricTint.ram)))
                     if !vertical { Text("Frei").foregroundStyle(DockMetrics.secondary) }
                 }
                 .font(.system(size: max(10, icon * 0.17), weight: .semibold))
@@ -363,8 +374,8 @@ struct UkishimaDockDisk: View {
                     .minimumScaleFactor(0.7)
                 if !vertical {
                     GeometryReader { proxy in
-                        Capsule().fill(Color.white.opacity(0.14))
-                            .overlay(alignment: .leading) { Capsule().fill(MetricTint.ram).frame(width: proxy.size.width * used) }
+                        Capsule().fill(DockMetrics.ink.opacity(0.14))
+                            .overlay(alignment: .leading) { Capsule().fill(look.readable(look.customAccent ?? MetricTint.ram)).frame(width: proxy.size.width * used) }
                     }
                     .frame(height: 4)
                     if DockDensity(icon) >= .roomy {
@@ -387,6 +398,7 @@ struct UkishimaDockDisk: View {
 
 /// Download and upload right now, with their recent course when there is room.
 struct UkishimaDockNetwork: View {
+    @Environment(\.dockWidgetLook) private var look
     let vertical: Bool
     let width: UkishimaDockWidth
     @ObservedObject private var metrics = UkishimaSystemMetrics.shared
@@ -400,7 +412,7 @@ struct UkishimaDockNetwork: View {
                 : AnyLayout(HStackLayout(spacing: icon * 0.12))
             layout {
                 VStack(alignment: .leading, spacing: 2) {
-                    Label(down, systemImage: "arrow.down").foregroundStyle(.white)
+                    Label(down, systemImage: "arrow.down").foregroundStyle(DockMetrics.ink)
                     Label(up, systemImage: "arrow.up").foregroundStyle(DockMetrics.secondary)
                 }
                 .labelStyle(TightLabel())
@@ -410,7 +422,7 @@ struct UkishimaDockNetwork: View {
                     let top = max(1, (metrics.downloadHistory + metrics.uploadHistory).max() ?? 1)
                     ZStack {
                         UkishimaSparkline(values: metrics.uploadHistory, maximum: top, tint: MetricTint.up)
-                        UkishimaSparkline(values: metrics.downloadHistory, maximum: top, tint: MetricTint.down)
+                        UkishimaSparkline(values: metrics.downloadHistory, maximum: top, tint: look.readable(look.customAccent ?? MetricTint.down))
                     }
                 }
             }
