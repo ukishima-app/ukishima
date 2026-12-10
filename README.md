@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.png" alt="Ukishima 浮島: notch, dock, launcher and widgets for your Mac" width="100%">
+  <img src="docs/banner-dark.png" alt="Ukishima 浮島: notch, dock, launcher and widgets for your Mac" width="100%">
 </p>
 
 <p align="center">
