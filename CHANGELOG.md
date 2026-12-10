@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-10
+
+## [0.2.0] - 2026-12-10
+
 ### Added
 - Welcome tour with language choice, a step for every part of the app, feature selection and permissions in one flow; drawings in Japanese line art with the real interface on top
 - Own look: Japanese line drawings in Ichiba, the menu bar panel, the About page and the tour
