@@ -137,8 +137,7 @@ struct UkishimaDockView: View {
         // The toolbar, a strip of keys above the dock and as wide as it.
         // A dock with widgets only has no key for it, so there the toolbar always shows.
         if toolbar && !(settings.toolbarHidden && plan.toolbarKey) {
-            UkishimaDockToolbar(icon: icon)
-                .frame(width: rowWidth > 0 ? rowWidth : nil)
+            UkishimaDockToolbar(icon: icon, width: rowWidth > 0 ? rowWidth : nil)
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
         stack {

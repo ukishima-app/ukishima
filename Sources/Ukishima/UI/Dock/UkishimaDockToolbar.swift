@@ -151,51 +151,117 @@ enum UkishimaDockTool: String, CaseIterable, Identifiable {
 }
 
 /// A strip of keys above the dock, as wide as the dock: keys for the app in
-/// front on the left, the chosen system keys on the right.
+/// front on the left, the chosen system keys on the right. When they do not
+/// all fit, the strip keeps the keys on the far right and a fold key; the fold
+/// key opens all system keys across the strip, a cross closes them again.
 struct UkishimaDockToolbar: View {
     let icon: CGFloat
+    /// Width of the dock row below; nil until it has been measured.
+    let width: CGFloat?
     @ObservedObject private var settings = UkishimaDockSettings.shared
     @ObservedObject private var front = UkishimaFrontmostApp.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var expanded = false
+
+    private static let gap: CGFloat = 6
+    private static let inset: CGFloat = 4
 
     var body: some View {
         let height = max(24, (icon * 0.42).rounded())
-        let appKeys = settings.toolbarAppKeys ? UkishimaAppKeys.keys(for: front.bundleID) : []
-        // The widest row that fits the dock: app name and keys, then the keys
-        // without the name, then the system keys alone, squeezed if they must.
-        ViewThatFits(in: .horizontal) {
-            row(height: height, appKeys: appKeys, named: true)
-            row(height: height, appKeys: appKeys, named: false)
-            row(height: height, appKeys: [], named: false)
-            systemKeys(height: height, flexible: true)
+        let plan = plan(height: height)
+        HStack(spacing: Self.gap) {
+            if expanded && plan.folds {
+                key(symbol: "xmark", title: "Schließen", height: height) { fold(false) }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Self.gap) { systemKeys(settings.toolbarTools, height: height) }
+                }
+                .scrollDisabled(plan.allFit)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            } else {
+                if let app = front.app, settings.toolbarAppKeys {
+                    UkishimaDockContextChip(app: app, height: height, named: plan.named)
+                    ForEach(plan.appKeys) { key in
+                        UkishimaDockKey(symbol: key.symbol, title: key.title, height: height, repeats: false) { key.perform() }
+                    }
+                }
+                Spacer(minLength: 0)
+                if plan.folds {
+                    key(symbol: "chevron.left", title: "Alle Tasten zeigen", height: height) { fold(true) }
+                }
+                systemKeys(Array(settings.toolbarTools.suffix(plan.shownTools)), height: height)
+            }
         }
-        .padding(4)
-        .background(RoundedRectangle(cornerRadius: height * 0.3 + 4, style: .continuous)
+        .padding(Self.inset)
+        .frame(width: width)
+        .background(RoundedRectangle(cornerRadius: height * 0.3 + Self.inset, style: .continuous)
             .fill(Color.black.opacity(0.32)))
         .animation(.easeOut(duration: 0.18), value: front.bundleID)
+        .onChange(of: front.bundleID) { _, _ in if expanded { fold(false) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Werkzeugleiste")
     }
 
-    private func row(height: CGFloat, appKeys: [UkishimaAppKey], named: Bool) -> some View {
-        HStack(spacing: 6) {
-            if settings.toolbarAppKeys, let app = front.app {
-                UkishimaDockContextChip(app: app, height: height, named: named)
-                ForEach(appKeys) { key in
-                    UkishimaDockKey(symbol: key.symbol, title: key.title, height: height, repeats: false) { key.perform() }
-                }
-            }
-            Spacer(minLength: 12)
-            systemKeys(height: height, flexible: false)
+    private func fold(_ open: Bool) {
+        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .timingCurve(0.23, 1, 0.32, 1, duration: 0.3)) {
+            expanded = open
         }
     }
 
-    private func systemKeys(height: CGFloat, flexible: Bool) -> some View {
-        HStack(spacing: 6) {
-            ForEach(settings.toolbarTools) { tool in
-                UkishimaDockKey(symbol: tool.symbol, title: tool.title, height: height, repeats: tool.repeats,
-                                flexible: flexible) { tool.perform() }
-            }
+    private func key(symbol: String, title: String, height: CGFloat, action: @escaping () -> Void) -> some View {
+        UkishimaDockKey(symbol: symbol, title: title, height: height, repeats: false, action: action)
+    }
+
+    @ViewBuilder private func systemKeys(_ tools: [UkishimaDockTool], height: CGFloat) -> some View {
+        ForEach(tools) { tool in
+            UkishimaDockKey(symbol: tool.symbol, title: tool.title, height: height, repeats: tool.repeats) { tool.perform() }
         }
+    }
+
+    /// What fits: first the app name goes, then system keys from the left
+    /// behind the fold key, then app keys from the right.
+    private struct Plan {
+        var named = true
+        var appKeys: [UkishimaAppKey] = []
+        var shownTools = 0
+        var folds = false
+        var allFit = true
+    }
+
+    private func plan(height: CGFloat) -> Plan {
+        let tools = settings.toolbarTools.count
+        let appKeys = settings.toolbarAppKeys ? UkishimaAppKeys.keys(for: front.bundleID) : []
+        guard let width else { return Plan(named: true, appKeys: appKeys, shownTools: tools) }
+        let key = height * 1.5, gap = Self.gap
+        let room = width - 2 * Self.inset
+        func keys(_ n: Int) -> CGFloat { n > 0 ? CGFloat(n) * key + CGFloat(n - 1) * gap : 0 }
+        // The app chip: its icon, and the name when it shows.
+        var chip: CGFloat = 0, name: CGFloat = 0
+        if settings.toolbarAppKeys, let app = front.app {
+            chip = height * 0.8 + 8 + gap
+            let font = NSFont.systemFont(ofSize: height * 0.4, weight: .medium)
+            name = ceil((app.name as NSString).size(withAttributes: [.font: font]).width) + 6
+        }
+        func left(_ n: Int, named: Bool) -> CGFloat { chip + (named ? name : 0) + (n > 0 ? keys(n) + gap : 0) }
+        let spare: CGFloat = 12
+        var plan = Plan(appKeys: appKeys, shownTools: tools)
+        plan.allFit = keys(tools) + key + gap <= room
+        if left(appKeys.count, named: true) + spare + keys(tools) <= room { return plan }
+        plan.named = false
+        if left(appKeys.count, named: false) + spare + keys(tools) <= room { return plan }
+        // Not all system keys fit: the fold key takes a slot, the keys on the right stay.
+        plan.folds = true
+        let foldKey = key + gap
+        for shown in stride(from: tools - 1, through: 0, by: -1)
+            where left(appKeys.count, named: false) + spare + foldKey + keys(shown) <= room {
+            plan.shownTools = shown
+            return plan
+        }
+        // Still too tight: app keys give way from the right.
+        plan.shownTools = 0
+        var count = appKeys.count
+        while count > 0, left(count, named: false) + spare + foldKey > room { count -= 1 }
+        plan.appKeys = Array(appKeys.prefix(count))
+        return plan
     }
 }
 
