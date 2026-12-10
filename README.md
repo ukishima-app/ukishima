@@ -2,6 +2,19 @@
   <img src="docs/banner.png" alt="Ukishima 浮島: notch, dock, launcher and widgets for your Mac" width="100%">
 </p>
 
+<p align="center">
+  <a href="https://github.com/ukishima-app/ukishima/releases/latest"><img src="https://img.shields.io/github/v/release/ukishima-app/ukishima?label=download&color=c94133" alt="Latest release"></a>
+  <a href="https://github.com/ukishima-app/ukishima/stargazers"><img src="https://img.shields.io/github/stars/ukishima-app/ukishima?color=1f2a57" alt="GitHub stars"></a>
+  <img src="https://img.shields.io/badge/macOS-26%2B-111111" alt="macOS 26 or later">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-555555" alt="License: GPL-3.0"></a>
+</p>
+
+<p align="center">
+  <img src="docs/demo.gif" alt="Ukishima in action: widgets in the dock, pages of widgets, a dock on every display and the key strip above it" width="440">
+</p>
+
+<p align="center"><a href="https://github.com/ukishima-app/ukishima/releases/latest"><b>Download for Mac</b></a> · free · Apple Silicon · macOS 26 or later</p>
+
 Ukishima (浮島, "floating island") is a macOS app for the notch, a dock of its own, a launcher and widgets. It gathers everyday system tools in the menu bar and under the notch, and it grows with widgets you install from its own market, Ichiba.
 
 - Apple Silicon, macOS 26 or later
@@ -19,7 +32,7 @@ If Ukishima helps you, please support the Vorssaint team as well: [buymeacoffee.
 ## Features
 
 - **Notch:** music, timer, calendar, downloads, clipboard, a shelf for files and live activities for charging, headphones and volume. On a MacBook, the area under the camera stays clear.
-- **Dock:** a dock of its own for apps and widgets, at the bottom, left or right, on the display you choose, in three sizes. Widgets include clocks (flip, segment, matrix, analog), calendar, weather, music (with a turntable and a tape deck), focus timer and system stats, each with its own colors and per-display looks. An optional toolbar above the dock holds screenshot, color picker, media and display keys. The system dock is only set to hide automatically.
+- **Dock:** a dock of its own for apps and widgets, at the bottom, left or right, on the display you choose, in three sizes. Widgets include clocks (flip, segment, matrix, analog), calendar, weather, music (with a turntable and a tape deck), focus timer and system stats, each with its own colors and per-display looks. An optional key strip above the dock spans its full width: keys for the app in front on the left (Safari, Chrome, Firefox, Finder, Mail, Notes, Xcode and more), the system keys you choose on the right, a fold key when space runs out, and a key in the dock to hide it. The system dock is only set to hide automatically.
 - **Launcher:** all apps full screen, with search, folders, file search and a calculator (⌥ Space).
 - **Ichiba (市場, "market"):** every widget by category, plus widgets and extensions from the catalog [ukishima-app/widgets](https://github.com/ukishima-app/widgets).
 - **Welcome tour:** language, a walk through every part of the app, the features you want and the permissions they need, in one flow.
@@ -69,6 +82,10 @@ rm -rf /Applications/Ukishima.app
 ```
 
 If you built it yourself, the source in `~/Ukishima` can be deleted the same way.
+
+## Like it?
+
+If Ukishima is useful to you, a ⭐ on this repository helps other Mac users find it. Bugs and ideas are welcome in [Issues](https://github.com/ukishima-app/ukishima/issues).
 
 ## License
 
