@@ -565,10 +565,10 @@ private struct TourDockBar: View {
         .environment(\.dockIcon, icon)
     }
 
-    /// The same keys as the dock's toolbar: your own choice, or all of them.
+    /// The same keys as the dock's toolbar: your own choice, or the usual ones.
     private var toolRow: some View {
         let chosen = UkishimaDockSettings.shared.toolbarTools
-        let tools = chosen.isEmpty ? UkishimaDockTool.allCases : chosen
+        let tools = chosen.isEmpty ? UkishimaDockTool.defaults : chosen
         let height = max(24, (icon * 0.42).rounded())
         return HStack(spacing: 6) {
             ForEach(tools) { tool in

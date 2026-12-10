@@ -182,6 +182,15 @@ final class UkishimaDockSettings: ObservableObject {
         didSet { Self.defaults.set(toolbarTools.map(\.rawValue), forKey: "toolbarTools") }
     }
 
+    /// The toolbar folded away with its key in the dock; it stays set up and comes back with the same key.
+    @Published var toolbarHidden: Bool {
+        didSet { Self.defaults.set(toolbarHidden, forKey: "toolbarHidden") }
+    }
+    /// Keys for the app in front on the left of the toolbar, as on a touch strip.
+    @Published var toolbarAppKeys: Bool {
+        didSet { Self.defaults.set(toolbarAppKeys, forKey: "toolbarAppKeys") }
+    }
+
     func toggleTool(_ tool: UkishimaDockTool) {
         if toolbarTools.contains(tool) {
             toolbarTools.removeAll { $0 == tool }
@@ -288,6 +297,8 @@ final class UkishimaDockSettings: ObservableObject {
         widths = d.dictionary(forKey: "widths") as? [String: String] ?? [:]
         toolbarTools = (d.stringArray(forKey: "toolbarTools")?.compactMap(UkishimaDockTool.init(rawValue:)))
             ?? UkishimaDockTool.defaults
+        toolbarHidden = d.bool(forKey: "toolbarHidden")
+        toolbarAppKeys = d.object(forKey: "toolbarAppKeys") as? Bool ?? true
         widgetStyles = d.data(forKey: "widgetStyles")
             .flatMap { try? JSONDecoder().decode([String: UkishimaWidgetStyle].self, from: $0) } ?? [:]
         template = UkishimaDockDisplay(

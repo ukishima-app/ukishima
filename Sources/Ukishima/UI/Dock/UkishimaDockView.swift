@@ -115,6 +115,8 @@ struct UkishimaDockView: View {
     /// The size while a divider is being dragged; saved when the drag ends.
     @State private var liveIcon: CGFloat?
     @State private var dragStart: (icon: CGFloat, pointer: NSPoint)?
+    /// Width of the row of apps and widgets; the toolbar above takes the same.
+    @State private var rowWidth: CGFloat = 0
 
     private var vertical: Bool { edge.isVertical }
 
@@ -122,16 +124,23 @@ struct UkishimaDockView: View {
         // Pinned apps and folders first, then the other running apps, as in the system dock.
         let look = settings.display(display)
         let entries = look.showsApps ? apps.pinned + apps.others.map(UkishimaDockEntry.app) : []
+        // The toolbar only sits above a dock at the bottom; its key in the dock folds it away.
+        let toolbar = look.toolbarShown && edge == .bottom
         let plan = DockPlan.make(vertical: vertical, maxLength: maxLength, icon: liveIcon ?? look.icon,
-                                 apps: look.showsApps, pinned: entries.count,
+                                 apps: look.showsApps, toolbarKey: toolbar && look.showsApps, pinned: entries.count,
                                  minimized: look.showsApps ? windows.minimized.count : 0,
                                  pages: look.showsWidgets ? visiblePages : [],
                                  widths: settings.widths(on: display), aspects: webAspects)
         let icon = plan.icon
         let hidden = entries.dropFirst(plan.shownPinned).flatMap(\.apps)
         VStack(spacing: DockPlan.spacing) {
-        // The toolbar, a row of keys above the dock, only for a dock at the bottom.
-        if look.toolbarShown && edge == .bottom { UkishimaDockToolbar(icon: icon) }
+        // The toolbar, a strip of keys above the dock and as wide as it.
+        // A dock with widgets only has no key for it, so there the toolbar always shows.
+        if toolbar && !(settings.toolbarHidden && plan.toolbarKey) {
+            UkishimaDockToolbar(icon: icon)
+                .frame(width: rowWidth > 0 ? rowWidth : nil)
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+        }
         stack {
             ForEach(entries.prefix(plan.shownPinned)) { entry in
                 switch entry {
@@ -151,12 +160,14 @@ struct UkishimaDockView: View {
                 ForEach(windows.minimized.prefix(plan.shownMinimized)) { item in
                     UkishimaDockMinimizedTile(item: item).dockSlot(edge: edge)
                 }
+                if plan.toolbarKey { UkishimaDockToolbarToggle().dockSlot(edge: edge) }
                 UkishimaDockLauncherButton().dockSlot(edge: edge)
                 UkishimaDockDownloads().dockSlot(edge: edge)
                 UkishimaDockTrash().dockSlot(edge: edge)
                 UkishimaDockSwitchButton().dockSlot(edge: edge)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
         }
         // One gap everywhere: between items and around them. The bar's corners
         // follow the tiles' corners at that distance, so the curves stay parallel.
@@ -926,6 +937,8 @@ private struct DockPlan {
     let vertical: Bool
     /// Apps, folders and the tools at the end; off for a widgets-only dock.
     let apps: Bool
+    /// The key that folds the toolbar away, next to the launcher.
+    let toolbarKey: Bool
     var icon: CGFloat
     var pages: [[String]]
     var widths: [String: UkishimaDockWidth]
@@ -969,16 +982,17 @@ private struct DockPlan {
             items.append(1)
             if needsFolder { items.append(icon) }
             items += Array(repeating: icon, count: shownMinimized)
-            items += [icon, icon, icon, icon]
+            items += Array(repeating: icon, count: toolbarKey ? 5 : 4)
         }
         return 2 * Self.spacing + items.reduce(0, +) + Self.spacing * CGFloat(max(0, items.count - 1))
     }
 
-    static func make(vertical: Bool, maxLength: CGFloat, icon: CGFloat, apps: Bool, pinned: Int, minimized: Int,
+    static func make(vertical: Bool, maxLength: CGFloat, icon: CGFloat, apps: Bool, toolbarKey: Bool = false,
+                     pinned: Int, minimized: Int,
                      pages: [[String]], widths saved: [String: String], aspects: [String: CGFloat]) -> DockPlan {
         var widths: [String: UkishimaDockWidth] = [:]
         for id in pages.flatMap({ $0 }) { widths[id] = UkishimaDockWidth(rawValue: saved[id] ?? "") ?? .normal }
-        var plan = DockPlan(vertical: vertical, apps: apps, icon: icon, pages: pages, widths: widths,
+        var plan = DockPlan(vertical: vertical, apps: apps, toolbarKey: toolbarKey, icon: icon, pages: pages, widths: widths,
                             shownPinned: pinned, pinned: pinned, shownMinimized: minimized, aspects: aspects)
         guard maxLength > 0, plan.length > maxLength else { return plan }
         if !vertical {

@@ -8,6 +8,7 @@
 - Dock: widgets with free colors, readable contrast, symbol styles and a look per display
 - Dock: clocks (flip, segment with neon glow, matrix, minimal, analog modern and classic), calendar widgets with event alerts, weather widgets, music with turntable and tape deck
 - Dock: toolbar row above the dock, dividers and spacers, drag and drop into the bars
+- Dock: the toolbar spans the full width of the dock, with keys for the app in front on the left (Safari, Finder, Mail, Notes, Xcode and more), more system keys to choose from (media, Spotlight, launcher, emoji) and a key in the dock to show and hide it
 - Ichiba: catalog with categories; installed widgets and extensions in one place
 - About: where Ukishima comes from, with links to Vorssaint and the license
 - Support page for Ukishima and for the Vorssaint team

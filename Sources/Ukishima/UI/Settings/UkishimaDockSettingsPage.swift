@@ -236,12 +236,19 @@ private struct UkishimaDockLayoutTab: View {
         SettingsCard(title: "Werkzeugleiste") {
             SettingsRow(symbol: "rectangle.topthird.inset.filled", title: "Werkzeugleiste über dem Dock",
                         caption: look.edge == .bottom
-                            ? "Eine zweite Reihe mit Tasten für Helligkeit, Lautstärke, Bildschirmfoto und mehr."
+                            ? "Eine Leiste so breit wie das Dock. Eine Taste im Dock blendet sie aus und wieder ein."
                             : "Nur für ein Dock an der unteren Kante.") {
                 Toggle("Werkzeugleiste über dem Dock", isOn: Binding(get: { look.toolbarShown },
                                                                     set: { on in settings.update(selected) { $0.toolbar = on } }))
                     .labelsHidden()
             }
+            SettingsRow(symbol: "app.badge", title: "Tasten der aktiven App",
+                        caption: "Links in der Leiste, passend zur App im Vordergrund: "
+                            + UkishimaAppKeys.supportedApps.joined(separator: ", ") + ".") {
+                Toggle("Tasten der aktiven App", isOn: $settings.toolbarAppKeys)
+                    .labelsHidden()
+            }
+            .disabled(!look.toolbarShown || look.edge != .bottom)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
                 ForEach(UkishimaDockTool.allCases) { tool in
                     let on = settings.toolbarTools.contains(tool)
@@ -265,7 +272,7 @@ private struct UkishimaDockLayoutTab: View {
                 }
             }
             .disabled(!look.toolbarShown || look.edge != .bottom)
-            Text("Die Tasten gelten für alle Bildschirme. Lautstärke und Helligkeit wiederholen sich beim Gedrückthalten.")
+            Text("Rechts in der Leiste, auf allen Bildschirmen gleich. Lautstärke und Helligkeit wiederholen sich beim Gedrückthalten. Tasten der Apps brauchen die Freigabe für Bedienungshilfen.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
