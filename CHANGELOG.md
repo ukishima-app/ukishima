@@ -2,7 +2,15 @@
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-10
+## [0.2.1] - 2026-12-15
+
+### Added
+- Dock: the turntable shows the playing app's icon before the title; a click brings that app to the front, in Chrome, Brave, Edge, Vivaldi and Safari together with the tab that plays
+- Dock: the toolbar can be shown and hidden on each display on its own; in a dock of widgets only, its key swaps the widgets for the toolbar and back
+
+### Fixed
+- Dock: the record on the turntable turns smoothly, driven by Core Animation, instead of jerking once a turn
+- Dock: the tape deck's reels no longer jerk once a turn
 
 ## [0.2.0] - 2026-12-10
 

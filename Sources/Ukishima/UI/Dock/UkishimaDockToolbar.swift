@@ -321,20 +321,27 @@ struct UkishimaDockKey: View {
     }
 }
 
-/// The dock key that folds the toolbar away and brings it back.
+/// The dock key for the toolbar on this display. Beside apps it folds the
+/// toolbar above the dock away and brings it back; in a dock of widgets only
+/// it swaps the widgets for the toolbar and back.
 struct UkishimaDockToolbarToggle: View {
+    let display: String
+    let widgetsOnly: Bool
     @ObservedObject private var settings = UkishimaDockSettings.shared
     @Environment(\.dockIcon) private var icon
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let shown = !settings.toolbarHidden
+        let on = settings.toolbarIsOn(display, widgetsOnly: widgetsOnly)
+        let symbol = widgetsOnly ? (on ? "square.grid.2x2" : "keyboard") : (on ? "keyboard.chevron.compact.down" : "keyboard")
+        let title = widgetsOnly ? (on ? "Widgets zeigen" : "Werkzeugleiste zeigen")
+            : (on ? "Werkzeugleiste ausblenden" : "Werkzeugleiste einblenden")
         Button {
             withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .timingCurve(0.23, 1, 0.32, 1, duration: 0.3)) {
-                settings.toolbarHidden.toggle()
+                settings.toggleToolbar(display, widgetsOnly: widgetsOnly)
             }
         } label: {
-            Image(systemName: shown ? "keyboard.chevron.compact.down" : "keyboard")
+            Image(systemName: symbol)
                 .font(.system(size: icon * 0.4, weight: .medium))
                 .foregroundStyle(DockMetrics.ink)
                 .frame(width: icon, height: icon)
@@ -342,7 +349,7 @@ struct UkishimaDockToolbarToggle: View {
                 .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(DockPressStyle())
-        .help(shown ? "Werkzeugleiste ausblenden" : "Werkzeugleiste einblenden")
-        .accessibilityLabel(shown ? "Werkzeugleiste ausblenden" : "Werkzeugleiste einblenden")
+        .help(title)
+        .accessibilityLabel(title)
     }
 }

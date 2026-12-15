@@ -182,9 +182,21 @@ final class UkishimaDockSettings: ObservableObject {
         didSet { Self.defaults.set(toolbarTools.map(\.rawValue), forKey: "toolbarTools") }
     }
 
-    /// The toolbar folded away with its key in the dock; it stays set up and comes back with the same key.
-    @Published var toolbarHidden: Bool {
-        didSet { Self.defaults.set(toolbarHidden, forKey: "toolbarHidden") }
+    /// Before each display had its own: the toolbar folded away everywhere. Only read as the start for displays without a choice.
+    private let toolbarHiddenBefore: Bool
+    /// Per display: whether the toolbar shows. With apps in the dock it sits above them and its key folds it away;
+    /// in a dock of widgets only, its key swaps the widgets for the toolbar and back.
+    @Published private(set) var toolbarOn: [String: Bool] {
+        didSet { Self.defaults.set(toolbarOn, forKey: "toolbarOn") }
+    }
+
+    /// A display without a choice yet shows the toolbar above its apps, and its widgets in a dock of widgets only.
+    func toolbarIsOn(_ display: String, widgetsOnly: Bool) -> Bool {
+        toolbarOn[display] ?? (widgetsOnly ? false : !toolbarHiddenBefore)
+    }
+
+    func toggleToolbar(_ display: String, widgetsOnly: Bool) {
+        toolbarOn[display] = !toolbarIsOn(display, widgetsOnly: widgetsOnly)
     }
     /// Keys for the app in front on the left of the toolbar, as on a touch strip.
     @Published var toolbarAppKeys: Bool {
@@ -297,7 +309,8 @@ final class UkishimaDockSettings: ObservableObject {
         widths = d.dictionary(forKey: "widths") as? [String: String] ?? [:]
         toolbarTools = (d.stringArray(forKey: "toolbarTools")?.compactMap(UkishimaDockTool.init(rawValue:)))
             ?? UkishimaDockTool.defaults
-        toolbarHidden = d.bool(forKey: "toolbarHidden")
+        toolbarHiddenBefore = d.bool(forKey: "toolbarHidden")
+        toolbarOn = d.dictionary(forKey: "toolbarOn") as? [String: Bool] ?? [:]
         toolbarAppKeys = d.object(forKey: "toolbarAppKeys") as? Bool ?? true
         widgetStyles = d.data(forKey: "widgetStyles")
             .flatMap { try? JSONDecoder().decode([String: UkishimaWidgetStyle].self, from: $0) } ?? [:]

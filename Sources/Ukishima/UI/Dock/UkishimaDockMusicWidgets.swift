@@ -12,11 +12,17 @@ private struct DockTrackText: View {
     let icon: CGFloat
     var showsProgress = true
     var showsTimes = true
+    /// The playing app's icon before the title; a click brings that app and its tab to the front.
+    var showsSource = false
 
     var body: some View {
+        let titleSize = max(12, icon * 0.2)
         VStack(alignment: .leading, spacing: 1) {
-            Text(playback?.track.title ?? "Gerade läuft nichts")
-                .font(.system(size: max(12, icon * 0.2), weight: .semibold))
+            HStack(spacing: titleSize * 0.35) {
+                if showsSource, playback != nil { DockSourceButton(size: titleSize * 1.3) }
+                Text(playback?.track.title ?? "Gerade läuft nichts")
+                    .font(.system(size: titleSize, weight: .semibold))
+            }
             if let artist = playback?.track.artist, DockDensity(icon) >= .regular {
                 Text(artist)
                     .font(.system(size: max(11, icon * 0.17), weight: .medium))
@@ -110,6 +116,112 @@ private struct DockTransport: View {
     }
 }
 
+/// The app the music plays in, as a round button with its icon. A click
+/// brings that app to the front, or opens it again if it was closed.
+private struct DockSourceButton: View {
+    let size: CGFloat
+    @ObservedObject private var music = NotchMusicService.shared
+
+    var body: some View {
+        let track = music.playback?.track
+        let app = track.flatMap {
+            RadialNowPlayingApplication.playerApplication(bundleIdentifier: $0.appBundleIdentifier, pid: $0.appPID)
+        }
+        let name = app?.localizedName ?? "Quelle"
+        Button { open(app, bundle: app?.bundleIdentifier ?? track?.appBundleIdentifier, title: track?.title) } label: {
+            Group {
+                if let icon = app?.icon {
+                    Image(nsImage: icon).resizable().interpolation(.high).scaledToFit()
+                } else {
+                    Image(systemName: "arrow.up.forward.app")
+                        .font(.system(size: size * 0.7, weight: .semibold))
+                        .foregroundStyle(DockMetrics.secondary)
+                }
+            }
+            .frame(width: size, height: size)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(DockPressStyle())
+        .disabled(track == nil)
+        .opacity(track == nil ? 0.4 : 1)
+        .help("\(name) öffnen")
+        .accessibilityLabel("\(name) öffnen")
+    }
+
+    /// In a browser the tab that plays comes to the front too, found by the
+    /// track's title in its tab title; otherwise, or when no tab matches, the app.
+    private func open(_ app: NSRunningApplication?, bundle: String?, title: String?) {
+        let bringApp: () -> Void = {
+            if let app, !app.isTerminated {
+                _ = app.unhide()
+                _ = app.activate()
+            } else if let bundle, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) {
+                NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+            }
+        }
+        guard let bundle, let title, !title.isEmpty, app?.isTerminated == false,
+              let script = Self.tabScript(bundle: bundle, title: title) else { return bringApp() }
+        // Off the main thread: a browser that is slow to answer must not hold up the dock.
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = AppleScriptRunner.run(script)
+            if !(result.ok && result.output == "ok") { DispatchQueue.main.async { bringApp() } }
+        }
+    }
+
+    private static let chromium: Set<String> = ["com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.dev",
+                                                "com.brave.Browser", "com.microsoft.edgemac", "com.vivaldi.Vivaldi",
+                                                "org.chromium.Chromium"]
+
+    /// Selects the first tab whose title holds the track's title, raises its window and the browser.
+    private static func tabScript(bundle: String, title: String) -> String? {
+        let query = AppleScriptRunner.literal(String(title.prefix(80)))
+        let target = AppleScriptRunner.literal(bundle)
+        if chromium.contains(bundle) {
+            return """
+            tell application id \(target)
+                repeat with w in windows
+                    set i to 0
+                    repeat with t in tabs of w
+                        set i to i + 1
+                        if (title of t) contains \(query) then
+                            set active tab index of w to i
+                            try
+                                if minimized of w then set minimized of w to false
+                            end try
+                            set index of w to 1
+                            activate
+                            return "ok"
+                        end if
+                    end repeat
+                end repeat
+            end tell
+            return "none"
+            """
+        }
+        if bundle == "com.apple.Safari" {
+            return """
+            tell application id \(target)
+                repeat with w in windows
+                    repeat with t in tabs of w
+                        if (name of t) contains \(query) then
+                            set current tab of w to t
+                            try
+                                if miniaturized of w then set miniaturized of w to false
+                            end try
+                            set index of w to 1
+                            activate
+                            return "ok"
+                        end if
+                    end repeat
+                end repeat
+            end tell
+            return "none"
+            """
+        }
+        return nil
+    }
+}
+
 /// The tile's colour taken from the cover, when the widget's style asks for it.
 private struct DockCoverFill {
     @MainActor
@@ -148,9 +260,6 @@ private struct DockTurntable: View {
     var cropped: CGSize? = nil
     @ObservedObject private var music = NotchMusicService.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Where the record stands while it is still, and where its turning starts from.
-    @State private var angle: Double = 0
-    @State private var base: Double = 0
 
     var body: some View {
         let playing = music.playback?.isPlaying == true
@@ -159,33 +268,24 @@ private struct DockTurntable: View {
             if let cropped { croppedBody(cropped, playing: playing) } else { wholeBody(record, playing: playing) }
         }
         .accessibilityHidden(true)
-        .onAppear { if playing { base = angle - Self.turned(Date()) } }
-        .onChange(of: playing) { _, now in
-            // Stopping keeps the record where it is; starting again turns on from there.
-            let date = Date()
-            if now { base = angle - Self.turned(date) } else { angle = base + Self.turned(date) }
-        }
     }
 
-    /// Each frame only turns the finished record: the disc itself is drawn once
-    /// and redrawn only when the cover changes, so the turning stays smooth.
+    /// The record is drawn once and turned by Core Animation, so the turning
+    /// never waits for the dock's other work on the main thread.
     private func spinning(_ side: CGFloat, playing: Bool) -> some View {
-        TimelineView(.animation(paused: !playing || reduceMotion)) { context in
-            DockRecordDisc(side: side, artwork: music.artwork)
-                .equatable()
-                .rotationEffect(.degrees(spin(at: context.date, playing: playing)))
-        }
-        .frame(width: side, height: side)
+        DockSpinningRecord(side: side, center: CGPoint(x: side / 2, y: side / 2), corner: 0,
+                           artwork: music.artwork, playing: playing && !reduceMotion)
+            .frame(width: side, height: side)
     }
 
     /// The record's right part shows: its centre lies near the tile's left
     /// edge, so it turns in from the side. No tone arm here.
     private func croppedBody(_ area: CGSize, playing: Bool) -> some View {
-        let side = area.height * 1.55
-        return spinning(side, playing: playing)
-            .position(x: area.width * 0.02, y: area.height / 2)
+        // Cut off inside the view itself: SwiftUI's clipping does not reach a
+        // platform view, so it also rounds the tile's left corners on its own.
+        return DockSpinningRecord(side: area.height * 1.55, center: CGPoint(x: area.width * 0.02, y: area.height / 2),
+                                  corner: area.height * 0.25, artwork: music.artwork, playing: playing && !reduceMotion)
             .frame(width: area.width, height: area.height)
-            .clipped()
     }
 
     private func wholeBody(_ record: CGFloat, playing: Bool) -> some View {
@@ -197,14 +297,6 @@ private struct DockTurntable: View {
                 .animation(reduceMotion ? nil : .spring(duration: 0.9, bounce: 0.12), value: playing)
         }
         .frame(width: record * 1.16, height: record, alignment: .leading)
-    }
-
-    /// 33⅓ turns a minute: 200 degrees a second.
-    private static func turned(_ date: Date) -> Double { date.timeIntervalSinceReferenceDate * 200 }
-
-    private func spin(at date: Date, playing: Bool) -> Double {
-        guard playing, !reduceMotion else { return angle }
-        return (base + Self.turned(date)).truncatingRemainder(dividingBy: 360)
     }
 
     private func arm(_ side: CGFloat, length: CGFloat) -> some View {
@@ -221,6 +313,104 @@ private struct DockTurntable: View {
         .frame(width: side * 0.14)
         .offset(x: -side * 0.07)
         .shadow(color: .black.opacity(0.4), radius: 1.5, y: 1)
+    }
+}
+
+/// The record turned by Core Animation, the way the website turns it with CSS:
+/// the turning runs in the window server, so a busy main thread cannot make it
+/// stutter. Stopping keeps the record where it stands; starting turns on from there.
+private struct DockSpinningRecord: NSViewRepresentable {
+    /// The record's size, and its centre within the view, from the top left.
+    let side: CGFloat
+    let center: CGPoint
+    /// Rounds the view's left corners, where it meets the tile's edge.
+    let corner: CGFloat
+    let artwork: NSImage?
+    let playing: Bool
+
+    func makeNSView(context: Context) -> SpinView { SpinView() }
+
+    func updateNSView(_ view: SpinView, context: Context) {
+        view.place(side: side, center: center, corner: corner)
+        view.update(side: side, artwork: artwork, playing: playing)
+    }
+
+    final class SpinView: NSView {
+        private let disc = CALayer()
+        private var discSide: CGFloat = 0
+        private var discCenter: CGPoint = .zero
+        private var drawnSide: CGFloat = 0
+        private weak var drawnArtwork: NSImage?
+        private var drawnEmpty = false
+        private var spinning = false
+        /// 33⅓ turns a minute.
+        private static let turn: CFTimeInterval = 1.8
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            wantsLayer = true
+            layer?.masksToBounds = true
+            layer?.cornerCurve = .continuous
+            layer?.maskedCorners = [.layerMinXMinYCorner, .layerMinXMaxYCorner]
+            disc.contentsGravity = .resizeAspect
+            layer?.addSublayer(disc)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        /// Clicks go to the widget around it.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        @MainActor
+        func place(side: CGFloat, center: CGPoint, corner: CGFloat) {
+            layer?.cornerRadius = corner
+            guard side != discSide || center != discCenter else { return }
+            discSide = side
+            discCenter = center
+            needsLayout = true
+        }
+
+        override func layout() {
+            super.layout()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            disc.bounds = CGRect(x: 0, y: 0, width: discSide, height: discSide)
+            // The layer counts from the bottom up; the centre came from the top down.
+            disc.position = CGPoint(x: discCenter.x, y: bounds.height - discCenter.y)
+            CATransaction.commit()
+        }
+
+        @MainActor
+        func update(side: CGFloat, artwork: NSImage?, playing: Bool) {
+            if side != drawnSide || artwork !== drawnArtwork || (artwork == nil) != drawnEmpty {
+                drawnSide = side
+                drawnArtwork = artwork
+                drawnEmpty = artwork == nil
+                let renderer = ImageRenderer(content: DockRecordDisc(side: side, artwork: artwork))
+                renderer.scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                disc.contents = renderer.cgImage
+                CATransaction.commit()
+            }
+            guard playing != spinning else { return }
+            spinning = playing
+            // Where the record stands now, also halfway through a turn.
+            let now = (disc.presentation() ?? disc).value(forKeyPath: "transform.rotation.z") as? Double ?? 0
+            disc.removeAnimation(forKey: "spin")
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            disc.setValue(now, forKeyPath: "transform.rotation.z")
+            CATransaction.commit()
+            guard playing else { return }
+            let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+            spin.fromValue = now
+            spin.toValue = now - 2 * Double.pi // clockwise
+            spin.duration = Self.turn
+            spin.repeatCount = .infinity
+            spin.isRemovedOnCompletion = false
+            disc.add(spin, forKey: "spin")
+        }
     }
 }
 
@@ -255,7 +445,6 @@ private struct DockRecordDisc: View, Equatable {
             Circle().fill(Color(white: 0.85)).frame(width: side * 0.05, height: side * 0.05)
         }
         .frame(width: side, height: side)
-        .drawingGroup()
     }
 }
 
@@ -280,7 +469,7 @@ struct UkishimaDockVinyl: View {
             } else {
                 HStack(spacing: DockMetrics.inset(icon)) {
                     DockTurntable(size: record, cropped: CGSize(width: icon * 1.05, height: icon))
-                    DockTrackText(playback: music.playback, icon: icon)
+                    DockTrackText(playback: music.playback, icon: icon, showsSource: true)
                     DockTransport(size: icon * 0.36, showsPrevious: width == .wide)
                 }
                 .padding(.trailing, DockMetrics.inset(icon))
@@ -436,6 +625,7 @@ private struct DockCassette: View {
                     reel(tape: 1 - progress, turn: turn)
                     reel(tape: progress, turn: turn)
                 }
+                .transaction { $0.animation = nil }
             }
             .offset(y: height * 0.08)
             // The opening at the bottom where the head meets the tape.

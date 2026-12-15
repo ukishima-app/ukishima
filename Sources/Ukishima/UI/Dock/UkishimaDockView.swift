@@ -124,19 +124,21 @@ struct UkishimaDockView: View {
         // Pinned apps and folders first, then the other running apps, as in the system dock.
         let look = settings.display(display)
         let entries = look.showsApps ? apps.pinned + apps.others.map(UkishimaDockEntry.app) : []
-        // The toolbar only sits above a dock at the bottom; its key in the dock folds it away.
+        // The toolbar only sits at a dock at the bottom; its key in the dock shows and hides it, on each display apart.
         let toolbar = look.toolbarShown && edge == .bottom
+        let widgetsOnly = !look.showsApps
+        let toolbarOn = toolbar && settings.toolbarIsOn(display, widgetsOnly: widgetsOnly)
         let plan = DockPlan.make(vertical: vertical, maxLength: maxLength, icon: liveIcon ?? look.icon,
-                                 apps: look.showsApps, toolbarKey: toolbar && look.showsApps, pinned: entries.count,
+                                 apps: look.showsApps, toolbarKey: toolbar, pinned: entries.count,
                                  minimized: look.showsApps ? windows.minimized.count : 0,
                                  pages: look.showsWidgets ? visiblePages : [],
                                  widths: settings.widths(on: display), aspects: webAspects)
         let icon = plan.icon
         let hidden = entries.dropFirst(plan.shownPinned).flatMap(\.apps)
         VStack(spacing: DockPlan.spacing) {
-        // The toolbar, a strip of keys above the dock and as wide as it.
-        // A dock with widgets only has no key for it, so there the toolbar always shows.
-        if toolbar && !(settings.toolbarHidden && plan.toolbarKey) {
+        // The toolbar, a strip of keys above the dock and as wide as it. A dock of
+        // widgets only shows it in the widgets' place instead, see the pager.
+        if toolbarOn && !widgetsOnly {
             UkishimaDockToolbar(icon: icon, width: rowWidth > 0 ? rowWidth : nil)
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
@@ -149,7 +151,17 @@ struct UkishimaDockView: View {
             }
             if plan.hasWidgets {
                 if plan.apps { divider(icon) }
-                pager(plan)
+                if toolbarOn && widgetsOnly {
+                    // Keys as tall as the widgets, in the room the current page takes.
+                    UkishimaDockToolbar(icon: (icon - 8) / 0.42, width: max(icon * 4, currentSpan(plan)))
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
+                } else {
+                    pager(plan)
+                }
+            }
+            if widgetsOnly && plan.toolbarKey {
+                if plan.hasWidgets { divider(icon) }
+                UkishimaDockToolbarToggle(display: display, widgetsOnly: true).dockSlot(edge: edge)
             }
             if plan.apps {
                 divider(icon)
@@ -159,7 +171,7 @@ struct UkishimaDockView: View {
                 ForEach(windows.minimized.prefix(plan.shownMinimized)) { item in
                     UkishimaDockMinimizedTile(item: item).dockSlot(edge: edge)
                 }
-                if plan.toolbarKey { UkishimaDockToolbarToggle().dockSlot(edge: edge) }
+                if plan.toolbarKey { UkishimaDockToolbarToggle(display: display, widgetsOnly: false).dockSlot(edge: edge) }
                 UkishimaDockLauncherButton().dockSlot(edge: edge)
                 UkishimaDockDownloads().dockSlot(edge: edge)
                 UkishimaDockTrash().dockSlot(edge: edge)
@@ -195,6 +207,12 @@ struct UkishimaDockView: View {
             }
         }
         .filter { !$0.isEmpty }
+    }
+
+    /// Length of the widget page this display shows now.
+    private func currentSpan(_ plan: DockPlan) -> CGFloat {
+        guard !plan.pages.isEmpty else { return 0 }
+        return plan.pageLength(plan.pages[min(max(0, settings.widgetPage[display] ?? 0), plan.pages.count - 1)])
     }
 
     /// One page of widgets at a time, as wide as the widest page; a swipe or
@@ -936,7 +954,7 @@ private struct DockPlan {
     let vertical: Bool
     /// Apps, folders and the tools at the end; off for a widgets-only dock.
     let apps: Bool
-    /// The key that folds the toolbar away, next to the launcher.
+    /// The key for the toolbar: next to the launcher, or after the widgets in a dock of widgets only.
     let toolbarKey: Bool
     var icon: CGFloat
     var pages: [[String]]
@@ -982,6 +1000,9 @@ private struct DockPlan {
             if needsFolder { items.append(icon) }
             items += Array(repeating: icon, count: shownMinimized)
             items += Array(repeating: icon, count: toolbarKey ? 5 : 4)
+        } else if toolbarKey {
+            if hasWidgets { items.append(1) }
+            items.append(icon)
         }
         return 2 * Self.spacing + items.reduce(0, +) + Self.spacing * CGFloat(max(0, items.count - 1))
     }
