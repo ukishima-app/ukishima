@@ -198,6 +198,15 @@ final class UkishimaDockSettings: ObservableObject {
     func toggleToolbar(_ display: String, widgetsOnly: Bool) {
         toolbarOn[display] = !toolbarIsOn(display, widgetsOnly: widgetsOnly)
     }
+
+    /// Per display set to widgets only: whether its key shows the apps instead for now.
+    @Published private(set) var appsOn: [String: Bool] {
+        didSet { Self.defaults.set(appsOn, forKey: "appsOn") }
+    }
+
+    func appsAreOn(_ display: String) -> Bool { appsOn[display] ?? false }
+
+    func toggleApps(_ display: String) { appsOn[display] = !appsAreOn(display) }
     /// Keys for the app in front on the left of the toolbar, as on a touch strip.
     @Published var toolbarAppKeys: Bool {
         didSet { Self.defaults.set(toolbarAppKeys, forKey: "toolbarAppKeys") }
@@ -311,6 +320,7 @@ final class UkishimaDockSettings: ObservableObject {
             ?? UkishimaDockTool.defaults
         toolbarHiddenBefore = d.bool(forKey: "toolbarHidden")
         toolbarOn = d.dictionary(forKey: "toolbarOn") as? [String: Bool] ?? [:]
+        appsOn = d.dictionary(forKey: "appsOn") as? [String: Bool] ?? [:]
         toolbarAppKeys = d.object(forKey: "toolbarAppKeys") as? Bool ?? true
         widgetStyles = d.data(forKey: "widgetStyles")
             .flatMap { try? JSONDecoder().decode([String: UkishimaWidgetStyle].self, from: $0) } ?? [:]
@@ -771,6 +781,7 @@ final class UkishimaDockController: NSObject {
                 MainActor.assumeIsolated { UkishimaDockController.shared.apply() }
             }
         apply()
+        IchibaAutoUpdate.shared.start()
     }
 
     /// The displays that get a dock now, in this setup.

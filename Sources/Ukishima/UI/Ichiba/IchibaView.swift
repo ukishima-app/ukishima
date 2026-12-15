@@ -43,7 +43,7 @@ struct IchibaView: View {
             }
             Button("Abbrechen", role: .cancel) {}
         } message: { item in
-            Text("Das Widget darf:\n" + UkishimaWidgetInstaller.permissionLines(for: item.manifestForRights)
+            Text("\(item.subject) darf:\n" + UkishimaWidgetInstaller.permissionLines(for: item.manifestForRights)
                 .map { "• \($0)" }.joined(separator: "\n"))
         }
         .confirmationDialog("„\(model.pendingRemoval?.name ?? "")“ entfernen?",
@@ -52,8 +52,8 @@ struct IchibaView: View {
                             presenting: model.pendingRemoval) { item in
             Button("Entfernen", role: .destructive) { model.remove(item) }
             Button("Abbrechen", role: .cancel) {}
-        } message: { _ in
-            Text("Das Widget und seine Einstellungen werden gelöscht.")
+        } message: { item in
+            Text("\(item.subject) und \(item.isApp ? "ihre" : "seine") Daten werden gelöscht.")
         }
         .alert("Das hat nicht geklappt",
                isPresented: Binding(get: { model.errorMessage != nil },
@@ -92,7 +92,7 @@ private struct IchibaListView: View {
                         }
                     }
                 } else {
-                if model.tab == .widgets, case .failed(let reason) = model.state {
+                if model.tab != .installed, case .failed(let reason) = model.state {
                     IchibaNotice(text: "Der Katalog ist gerade nicht erreichbar. \(reason)",
                                  action: "Erneut versuchen") { Task { await model.load() } }
                 }
@@ -144,7 +144,7 @@ private struct IchibaListView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 460, alignment: .leading)
-            if (model.ukishimaCategory ?? "") == "", model.tab != .apps {
+            if (model.ukishimaCategory ?? "") == "" {
                 Button("Datei installieren …") { model.chooseFile() }
                     .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
                     .padding(.top, 12)
@@ -164,8 +164,8 @@ private struct IchibaListView: View {
         }
         switch model.tab {
         case .widgets: return "Für die Notch und das Dock. Vor jeder Installation siehst du, was ein Widget darf."
-        case .apps: return "Erweiterungen, die mehr können als ein Widget."
-        case .installed: return "Alle Widgets in deinen Docks, alles aus dem Katalog und alle Erweiterungen."
+        case .apps: return "Kleine Web-Apps, die in einem eigenen Fenster laufen. Vor jeder Installation siehst du, was eine App darf."
+        case .installed: return "Alle Widgets in deinen Docks und alle Widgets und Apps aus dem Katalog."
         }
     }
 
@@ -183,8 +183,12 @@ private struct IchibaListView: View {
                         ContentUnavailableView("Keine Widgets im Katalog", systemImage: "square.grid.2x2")
                     }
                 case .apps:
-                    ContentUnavailableView("Noch keine Apps", systemImage: "puzzlepiece.extension",
-                                           description: Text("Sobald es Apps für Ukishima gibt, erscheinen sie hier."))
+                    if model.state == .loading {
+                        ProgressView("Katalog wird geladen …")
+                    } else {
+                        ContentUnavailableView("Noch keine Apps", systemImage: "macwindow",
+                                               description: Text("Sobald es Apps für Ukishima gibt, erscheinen sie hier."))
+                    }
                 case .installed:
                     ContentUnavailableView {
                         Label("Noch nichts installiert", systemImage: "tray")
@@ -359,6 +363,10 @@ private struct IchibaActionButton: View {
             Button { model.requestInstall(item) } label: { label("Aktualisieren", busy: busy) }
                 .buttonStyle(IchibaPillStyle(kind: .accent, width: IchibaStyle.buttonWidth))
                 .disabled(busy)
+        case .installed where item.isApp:
+            Button("Öffnen") { if let app = item.installed { UkishimaWebAppWindows.shared.open(app) } }
+                .buttonStyle(IchibaPillStyle(kind: .primary, width: IchibaStyle.buttonWidth))
+                .disabled(busy)
         case .installed:
             // Installed: removable right here; the alert asks first.
             Button("Deinstallieren") { model.pendingRemoval = item }
@@ -390,7 +398,7 @@ private struct IchibaDetailView: View {
                 content(item)
             } else {
                 ContentUnavailableView("Nicht mehr vorhanden", systemImage: "questionmark.square.dashed",
-                                       description: Text("Dieses Widget ist weder installiert noch im Katalog."))
+                                       description: Text("Das ist weder installiert noch im Katalog."))
             }
         }
         .navigationTitle(model.item(id: id)?.name ?? "Ichiba")
@@ -419,7 +427,14 @@ private struct IchibaDetailView: View {
                         }
                         Spacer(minLength: 0)
                         HStack(spacing: 8) {
-                            if let widget = item.installed {
+                            if let app = item.installed, item.isApp {
+                                Button("Entfernen") { model.pendingRemoval = item }
+                                    .buttonStyle(IchibaPillStyle(kind: .neutral, width: 128))
+                                if item.status == .installed {
+                                    Button("Öffnen") { UkishimaWebAppWindows.shared.open(app) }
+                                        .buttonStyle(IchibaPillStyle(kind: .primary, width: 128))
+                                }
+                            } else if let widget = item.installed {
                                 Button("Im Dock anpassen") { UkishimaDockSettingsRoute.open(widget: "web.\(widget.id)") }
                                     .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
                                 Button("Entfernen") { model.pendingRemoval = item }
@@ -442,6 +457,14 @@ private struct IchibaDetailView: View {
                             .joined(separator: ", "))
                         Divider().gridCellUnsizedAxes(.horizontal)
                         row("Läuft in", item.placesText)
+                        if item.installed != nil, item.entry != nil {
+                            Divider().gridCellUnsizedAxes(.horizontal)
+                            GridRow {
+                                Text("Updates").fontWeight(.semibold)
+                                    .frame(width: 160, alignment: .leading)
+                                IchibaAutoUpdateToggle(id: item.id)
+                            }
+                        }
                         if let changes = item.changes, item.status == .update || item.installed == nil {
                             Divider().gridCellUnsizedAxes(.horizontal)
                             row("Neu in \(item.shownVersion)", changes)
@@ -485,6 +508,33 @@ private struct IchibaDetailView: View {
             return publisher + "Version \(item.installedVersion ?? "?") installiert"
         case .available:
             return publisher + "Version \(item.shownVersion)"
+        }
+    }
+}
+
+/// Leaves one widget or app out of the automatic updates, or takes it back in.
+private struct IchibaAutoUpdateToggle: View {
+    let id: String
+    @State private var on: Bool
+    @AppStorage(IchibaAutoUpdate.key, store: UkishimaDockSettings.defaults) private var allOn = true
+
+    init(id: String) {
+        self.id = id
+        _on = State(initialValue: IchibaAutoUpdate.isOn(for: id))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle("Automatisch aktualisieren", isOn: $on)
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .disabled(!allOn)
+                .onChange(of: on) { _, value in IchibaAutoUpdate.setOn(value, for: id) }
+            if !allOn {
+                Text("Automatische Updates sind in den Dock-Einstellungen unter Ichiba ausgeschaltet.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 }

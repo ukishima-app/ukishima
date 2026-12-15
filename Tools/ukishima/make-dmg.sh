@@ -68,6 +68,7 @@ fi
 if [[ -f "$MOUNT/.VolumeIcon.icns" ]] && command -v SetFile >/dev/null; then
     SetFile -a C "$MOUNT"
 fi
+command -v SetFile >/dev/null && SetFile -a V "$MOUNT/.background" 2>/dev/null || true
 
 echo "▸ Fenster einrichten (Symbole, Pfeil, Hintergrund)…"
 # The window is 660 x 420 pt; the icons sit where the drawn arrow starts and ends.
@@ -86,6 +87,13 @@ tell application "Finder"
         set background picture of theOptions to file ".background:background.tiff"
         set position of item "$APP_NAME.app" of container window to {170, 210}
         set position of item "Applications" of container window to {490, 210}
+        -- Hidden files, for anyone who shows them: top left, inside the window, so no scroll bars appear.
+        try
+            set position of item ".background" of container window to {85, 85}
+        end try
+        try
+            set position of item ".VolumeIcon.icns" of container window to {575, 85}
+        end try
         update without registering applications
         delay 1
         close

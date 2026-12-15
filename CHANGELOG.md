@@ -7,6 +7,13 @@
 ### Added
 - Dock: the turntable shows the playing app's icon before the title; a click brings that app to the front, in Chrome, Brave, Edge, Vivaldi and Safari together with the tab that plays
 - Dock: the toolbar can be shown and hidden on each display on its own; in a dock of widgets only, its key swaps the widgets for the toolbar and back
+- Dock: while a drive is dragged, a place to eject it opens at the end of the dock; dropping the drive there ejects it
+- Dock: in a dock set to widgets only, a key swaps the widgets for the apps and back, on each display
+- Dock: names over every key and app while the pointer rests on it, as in the system dock
+- Dock: a click on a weather widget opens the detailed forecast for the place in the browser
+- Settings: a list of all displays to turn the dock on or off on each, with "main display only" and "all displays"
+- Ichiba: web apps, which run in their own window; open them from Ichiba or from Apps in the menu bar menu
+- Ichiba: installed widgets and apps update on their own, each one separately, when the catalog has a newer version, without a new Ukishima release; can be turned off in the settings or for a single widget or app on its Ichiba page
 
 ### Fixed
 - Dock: the record on the turntable turns smoothly, driven by Core Animation, instead of jerking once a turn

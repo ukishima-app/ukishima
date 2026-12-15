@@ -316,7 +316,7 @@ struct UkishimaDockKey: View {
         .buttonStyle(DockPressStyle())
         .buttonRepeatBehavior(repeats ? .enabled : .disabled)
         .onHover { hovering = $0 }
-        .help(title)
+        .dockTooltip(title)
         .accessibilityLabel(title)
     }
 }
@@ -333,7 +333,7 @@ struct UkishimaDockToolbarToggle: View {
 
     var body: some View {
         let on = settings.toolbarIsOn(display, widgetsOnly: widgetsOnly)
-        let symbol = widgetsOnly ? (on ? "square.grid.2x2" : "keyboard") : (on ? "keyboard.chevron.compact.down" : "keyboard")
+        let symbol = widgetsOnly ? (on ? "widget.small" : "keyboard") : (on ? "keyboard.chevron.compact.down" : "keyboard")
         let title = widgetsOnly ? (on ? "Widgets zeigen" : "Werkzeugleiste zeigen")
             : (on ? "Werkzeugleiste ausblenden" : "Werkzeugleiste einblenden")
         Button {
@@ -349,7 +349,7 @@ struct UkishimaDockToolbarToggle: View {
                 .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(DockPressStyle())
-        .help(title)
+        .dockTooltip(title)
         .accessibilityLabel(title)
     }
 }

@@ -109,6 +109,7 @@ struct UkishimaDockView: View {
     @ObservedObject private var settings = UkishimaDockSettings.shared
     @ObservedObject private var store = UkishimaWidgetStore.shared
     @ObservedObject private var windows = UkishimaDockWindows.shared
+    @ObservedObject private var driveDrag = DriveDrag.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Which way the last page change went: 1 forward, -1 back.
     @State private var pageDirection = 1
@@ -123,15 +124,20 @@ struct UkishimaDockView: View {
     var body: some View {
         // Pinned apps and folders first, then the other running apps, as in the system dock.
         let look = settings.display(display)
-        let entries = look.showsApps ? apps.pinned + apps.others.map(UkishimaDockEntry.app) : []
+        // A dock set to widgets only has a key that swaps its widgets for the apps and back.
+        let appsKey = look.content == .widgets
+        let appsSwapped = appsKey && settings.appsAreOn(display)
+        let showsApps = look.showsApps || appsSwapped
+        let showsWidgets = look.showsWidgets && !appsSwapped
+        let entries = showsApps ? apps.pinned + apps.others.map(UkishimaDockEntry.app) : []
         // The toolbar only sits at a dock at the bottom; its key in the dock shows and hides it, on each display apart.
         let toolbar = look.toolbarShown && edge == .bottom
-        let widgetsOnly = !look.showsApps
+        let widgetsOnly = !showsApps
         let toolbarOn = toolbar && settings.toolbarIsOn(display, widgetsOnly: widgetsOnly)
         let plan = DockPlan.make(vertical: vertical, maxLength: maxLength, icon: liveIcon ?? look.icon,
-                                 apps: look.showsApps, toolbarKey: toolbar, pinned: entries.count,
-                                 minimized: look.showsApps ? windows.minimized.count : 0,
-                                 pages: look.showsWidgets ? visiblePages : [],
+                                 apps: showsApps, toolbarKey: toolbar, appsKey: appsKey, pinned: entries.count,
+                                 minimized: showsApps ? windows.minimized.count : 0,
+                                 pages: showsWidgets ? visiblePages : [],
                                  widths: settings.widths(on: display), aspects: webAspects)
         let icon = plan.icon
         let hidden = entries.dropFirst(plan.shownPinned).flatMap(\.apps)
@@ -159,9 +165,10 @@ struct UkishimaDockView: View {
                     pager(plan)
                 }
             }
-            if widgetsOnly && plan.toolbarKey {
+            if widgetsOnly && (plan.toolbarKey || plan.appsKey) {
                 if plan.hasWidgets { divider(icon) }
-                UkishimaDockToolbarToggle(display: display, widgetsOnly: true).dockSlot(edge: edge)
+                if plan.toolbarKey { UkishimaDockToolbarToggle(display: display, widgetsOnly: true).dockSlot(edge: edge) }
+                if plan.appsKey { UkishimaDockAppsToggle(display: display).dockSlot(edge: edge) }
             }
             if plan.apps {
                 divider(icon)
@@ -171,11 +178,16 @@ struct UkishimaDockView: View {
                 ForEach(windows.minimized.prefix(plan.shownMinimized)) { item in
                     UkishimaDockMinimizedTile(item: item).dockSlot(edge: edge)
                 }
+                if plan.appsKey { UkishimaDockAppsToggle(display: display).dockSlot(edge: edge) }
                 if plan.toolbarKey { UkishimaDockToolbarToggle(display: display, widgetsOnly: false).dockSlot(edge: edge) }
                 UkishimaDockLauncherButton().dockSlot(edge: edge)
                 UkishimaDockDownloads().dockSlot(edge: edge)
                 UkishimaDockTrash().dockSlot(edge: edge)
                 UkishimaDockSwitchButton().dockSlot(edge: edge)
+            }
+            if driveDrag.active {
+                UkishimaDockEjectZone(vertical: vertical)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.6, anchor: vertical ? .top : .leading)))
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
@@ -444,6 +456,15 @@ extension EnvironmentValues {
 
 /// The running dot sits in the margin at the dock's outer edge, so apps and
 /// widgets keep the same size and the same gap all around.
+extension View {
+    /// A click on a weather widget opens the detailed forecast in the browser.
+    fileprivate func opensForecast() -> some View {
+        contentShape(Rectangle())
+            .onTapGesture { UkishimaWeather.shared.openForecast() }
+            .dockTooltip("Vorhersage im Browser öffnen")
+    }
+}
+
 private struct DockSlot: ViewModifier {
     let edge: UkishimaDockEdge
     var running = false
@@ -561,7 +582,7 @@ private struct UkishimaDockAppButton: View {
                 .scaleEffect(targeted ? 1.08 : 1)
         }
         .buttonStyle(DockPressStyle())
-        .help(app.name)
+        .dockTooltip(app.name)
         .accessibilityLabel(app.name)
         .accessibilityValue(app.running == nil ? "" : "läuft")
         .dropDestination(for: URL.self) { urls, _ in
@@ -629,7 +650,7 @@ private struct UkishimaDockFolderButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(DockPressStyle())
-        .help(folder.name)
+        .dockTooltip(folder.name)
         .accessibilityLabel("Ordner \(folder.name), \(apps.count) Apps")
         .contextMenu {
             Button("Umbenennen …") { UkishimaDockSettings.shared.askToRename(folder: folder.id) }
@@ -674,7 +695,7 @@ private struct UkishimaDockMinimizedTile: View {
             .frame(width: icon, height: icon)
         }
         .buttonStyle(DockPressStyle())
-        .help("\(item.displayTitle) (minimiert)")
+        .dockTooltip("\(item.displayTitle) (minimiert)")
         .accessibilityLabel("\(item.displayTitle), minimiert, \(item.appName)")
         .contextMenu {
             Button("Wiederherstellen") { UkishimaDockWindows.shared.show(item) }
@@ -728,7 +749,7 @@ private struct UkishimaDockRunningFolder: View {
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
         .fixedSize()
-        .help("Weitere Apps: \(apps.count)")
+        .dockTooltip("Weitere Apps: \(apps.count)")
         .accessibilityLabel("Weitere Apps, \(apps.count)")
     }
 }
@@ -737,7 +758,7 @@ private struct UkishimaDockLauncherButton: View {
     var body: some View {
         Button { UkishimaLauncherController.shared.toggle() } label: { SymbolTile(symbol: "square.grid.3x3.fill") }
             .buttonStyle(DockPressStyle())
-            .help("Launcher  ⌥ Leertaste")
+            .dockTooltip("Launcher  ⌥ Leertaste")
             .accessibilityLabel("Launcher")
     }
 }
@@ -750,7 +771,7 @@ private struct UkishimaDockDownloads: View {
             }
         } label: { SymbolTile(symbol: "arrow.down.circle") }
         .buttonStyle(DockPressStyle())
-        .help("Downloads")
+        .dockTooltip("Downloads")
         .accessibilityLabel("Downloads")
     }
 }
@@ -760,8 +781,31 @@ private struct UkishimaDockSwitchButton: View {
     var body: some View {
         Button { UkishimaDockSwitch.toSystemDock() } label: { SymbolTile(symbol: "dock.arrow.down.rectangle") }
             .buttonStyle(DockPressStyle())
-            .help("Zum System-Dock wechseln. Zurück mit einem Klick auf Ukishima im System-Dock.")
+            .dockTooltip("Zum System-Dock wechseln")
             .accessibilityLabel("Zum System-Dock wechseln")
+    }
+}
+
+/// In a dock set to widgets only: swaps the widgets for the apps and back, on this display.
+private struct UkishimaDockAppsToggle: View {
+    let display: String
+    @ObservedObject private var settings = UkishimaDockSettings.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let on = settings.appsAreOn(display)
+        let title = on ? "Widgets zeigen" : "Apps zeigen"
+        Button {
+            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .timingCurve(0.23, 1, 0.32, 1, duration: 0.3)) {
+                settings.toggleApps(display)
+            }
+        } label: {
+            SymbolTile(symbol: on ? "widget.small" : "dock.rectangle")
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(DockPressStyle())
+        .dockTooltip(title)
+        .accessibilityLabel(title)
     }
 }
 
@@ -773,10 +817,102 @@ private struct UkishimaDockTrash: View {
             NSWorkspace.shared.open(URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".Trash"))
         } label: { SymbolTile(symbol: "trash").scaleEffect(targeted ? 1.08 : 1) }
         .buttonStyle(DockPressStyle())
-        .help("Papierkorb")
+        .dockTooltip("Papierkorb")
         .accessibilityLabel("Papierkorb")
         .dropDestination(for: URL.self) { urls, _ in
-            for url in urls where url.isFileURL { try? FileManager.default.trashItem(at: url, resultingItemURL: nil) }
+            for url in urls where url.isFileURL && !DriveDrag.isDrive(url) {
+                try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
+            }
+            return true
+        } isTargeted: { targeted = $0 }
+    }
+}
+
+/// Notices when a drive is being dragged anywhere, so the dock can open a
+/// place to eject it. A drag writes the drag pasteboard once it starts; that
+/// is checked while the mouse button is down, a few times a second.
+@MainActor
+final class DriveDrag: ObservableObject {
+    static let shared = DriveDrag()
+    @Published private(set) var active = false
+    private var timer: Timer?
+    private var pressed = false
+    private var countAtPress = 0
+
+    private init() {
+        timer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { _ in
+            MainActor.assumeIsolated { DriveDrag.shared.tick() }
+        }
+    }
+
+    /// The top of a mounted drive, not the startup disk.
+    nonisolated static func isDrive(_ url: URL) -> Bool {
+        url.isFileURL && url.path != "/" && (try? url.resourceValues(forKeys: [.isVolumeKey]))?.isVolume == true
+    }
+
+    static func dragged() -> [URL] {
+        (NSPasteboard(name: .drag).readObjects(forClasses: [NSURL.self],
+                                               options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+    }
+
+    private func tick() {
+        let down = NSEvent.pressedMouseButtons & 1 == 1
+        let board = NSPasteboard(name: .drag)
+        if down && !pressed { countAtPress = board.changeCount }
+        pressed = down
+        if !down {
+            // A moment longer, so the drop on the zone still lands.
+            if active { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { if !self.pressed { self.set(false) } } }
+            return
+        }
+        guard !active, board.changeCount != countAtPress else { return }
+        let urls = Self.dragged()
+        if !urls.isEmpty && urls.allSatisfy(Self.isDrive) { set(true) }
+    }
+
+    private func set(_ on: Bool) {
+        guard on != active else { return }
+        withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.3)) { active = on }
+    }
+}
+
+/// Opens at the end of the dock while a drive is dragged; dropping the drive ejects it.
+private struct UkishimaDockEjectZone: View {
+    let vertical: Bool
+    @State private var targeted = false
+    @Environment(\.dockIcon) private var icon
+
+    var body: some View {
+        let long = icon * 1.7
+        VStack(spacing: icon * 0.05) {
+            Image(systemName: "eject.fill")
+                .font(.system(size: icon * 0.34, weight: .semibold))
+            if !vertical {
+                Text("Auswerfen").font(.system(size: max(10, icon * 0.15), weight: .semibold))
+            }
+        }
+        .foregroundStyle(targeted ? Color.black : DockMetrics.ink)
+        .frame(width: vertical ? icon : long, height: vertical ? long : icon)
+        .background(RoundedRectangle(cornerRadius: icon * 0.25, style: .continuous)
+            .fill(targeted ? Color.white : DockMetrics.tile))
+        .overlay(RoundedRectangle(cornerRadius: icon * 0.25, style: .continuous)
+            .strokeBorder(DockMetrics.ink.opacity(targeted ? 0 : 0.35), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+        .scaleEffect(targeted ? 1.04 : 1)
+        .animation(.easeOut(duration: 0.15), value: targeted)
+        .dockTooltip("Laufwerk auswerfen")
+        .accessibilityLabel("Laufwerk auswerfen")
+        .dropDestination(for: URL.self) { urls, _ in
+            let drives = urls.filter(DriveDrag.isDrive)
+            guard !drives.isEmpty else { return false }
+            // Ejecting waits for the drive to let go, so it runs off the main thread.
+            DispatchQueue.global(qos: .userInitiated).async {
+                var failed = false
+                for drive in drives {
+                    do { try NSWorkspace.shared.unmountAndEjectDevice(at: drive) } catch { failed = true }
+                }
+                // A drive still in use stays; the sound says so, as the Finder would.
+                if failed { DispatchQueue.main.async { NSSound.beep() } }
+            }
             return true
         } isTargeted: { targeted = $0 }
     }
@@ -921,11 +1057,11 @@ struct UkishimaDockWidgetView: View {
         case "events": UkishimaDockEventList(vertical: vertical, width: width)
         case "daybrowser": UkishimaDockDayBrowser(vertical: vertical, width: width)
         case "monthdots": UkishimaDockMonthDots(vertical: vertical, width: width)
-        case "weather": UkishimaDockWeather(vertical: vertical, width: width)
-        case "weather.forecast": UkishimaDockWeatherForecast(vertical: vertical, width: width)
-        case "weather.details": UkishimaDockWeatherDetails(vertical: vertical, width: width)
-        case "weather.sun": UkishimaDockWeatherSun(vertical: vertical, width: width)
-        case "weather.horizon": UkishimaDockWeatherHorizon(vertical: vertical, width: width)
+        case "weather": UkishimaDockWeather(vertical: vertical, width: width).opensForecast()
+        case "weather.forecast": UkishimaDockWeatherForecast(vertical: vertical, width: width).opensForecast()
+        case "weather.details": UkishimaDockWeatherDetails(vertical: vertical, width: width).opensForecast()
+        case "weather.sun": UkishimaDockWeatherSun(vertical: vertical, width: width).opensForecast()
+        case "weather.horizon": UkishimaDockWeatherHorizon(vertical: vertical, width: width).opensForecast()
         case _ where id.hasPrefix("divider"): UkishimaDockDivider(vertical: vertical)
         case _ where id.hasPrefix("spacer"): UkishimaDockSpacer(vertical: vertical)
         case "music.vinyl": UkishimaDockVinyl(vertical: vertical, width: width)
@@ -934,7 +1070,7 @@ struct UkishimaDockWidgetView: View {
         case "music.coverplayer": UkishimaDockCoverPlayer(vertical: vertical, width: width)
         case "music.compact": UkishimaDockCompactPlayer(vertical: vertical, width: width)
         case "weather.temp", "weather.symbol", "weather.wind", "weather.humidity":
-            UkishimaDockWeatherSquare(id: id, vertical: vertical)
+            UkishimaDockWeatherSquare(id: id, vertical: vertical).opensForecast()
         case "cpu", "ram", "battery": UkishimaDockRing(kind: id, vertical: vertical)
         case "cpu.chart", "ram.chart": UkishimaDockChart(kind: id, vertical: vertical, width: width)
         case "disk": UkishimaDockDisk(vertical: vertical, width: width)
@@ -956,6 +1092,8 @@ private struct DockPlan {
     let apps: Bool
     /// The key for the toolbar: next to the launcher, or after the widgets in a dock of widgets only.
     let toolbarKey: Bool
+    /// The key that swaps a widgets-only dock's widgets for its apps and back.
+    let appsKey: Bool
     var icon: CGFloat
     var pages: [[String]]
     var widths: [String: UkishimaDockWidth]
@@ -999,20 +1137,20 @@ private struct DockPlan {
             items.append(1)
             if needsFolder { items.append(icon) }
             items += Array(repeating: icon, count: shownMinimized)
-            items += Array(repeating: icon, count: toolbarKey ? 5 : 4)
-        } else if toolbarKey {
+            items += Array(repeating: icon, count: 4 + (toolbarKey ? 1 : 0) + (appsKey ? 1 : 0))
+        } else if toolbarKey || appsKey {
             if hasWidgets { items.append(1) }
-            items.append(icon)
+            items += Array(repeating: icon, count: (toolbarKey ? 1 : 0) + (appsKey ? 1 : 0))
         }
         return 2 * Self.spacing + items.reduce(0, +) + Self.spacing * CGFloat(max(0, items.count - 1))
     }
 
     static func make(vertical: Bool, maxLength: CGFloat, icon: CGFloat, apps: Bool, toolbarKey: Bool = false,
-                     pinned: Int, minimized: Int,
+                     appsKey: Bool = false, pinned: Int, minimized: Int,
                      pages: [[String]], widths saved: [String: String], aspects: [String: CGFloat]) -> DockPlan {
         var widths: [String: UkishimaDockWidth] = [:]
         for id in pages.flatMap({ $0 }) { widths[id] = UkishimaDockWidth(rawValue: saved[id] ?? "") ?? .normal }
-        var plan = DockPlan(vertical: vertical, apps: apps, toolbarKey: toolbarKey, icon: icon, pages: pages, widths: widths,
+        var plan = DockPlan(vertical: vertical, apps: apps, toolbarKey: toolbarKey, appsKey: appsKey, icon: icon, pages: pages, widths: widths,
                             shownPinned: pinned, pinned: pinned, shownMinimized: minimized, aspects: aspects)
         guard maxLength > 0, plan.length > maxLength else { return plan }
         if !vertical {

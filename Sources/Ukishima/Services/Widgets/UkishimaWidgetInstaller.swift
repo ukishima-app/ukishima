@@ -26,7 +26,7 @@ enum UkishimaWidgetInstaller {
                     lastInstalled = id
                 }
             } catch {
-                inform(title: "Widget nicht installiert", text: error.localizedDescription, style: .warning)
+                inform(title: "Nicht installiert", text: error.localizedDescription, style: .warning)
             }
         }
         if let lastInstalled {
@@ -38,7 +38,8 @@ enum UkishimaWidgetInstaller {
     /// rights in Ichiba, so the package has to match the catalog entry exactly.
     static func installFromCatalog(_ package: URL, expected: UkishimaWidgetManifest) throws {
         _ = try install(package) { manifest, _ in
-            guard manifest.id == expected.id, manifest.version == expected.version else {
+            guard manifest.id == expected.id, manifest.version == expected.version,
+                  manifest.isApp == expected.isApp else {
                 throw InstallError(message: "Das geladene Paket passt nicht zum Katalog (ID oder Version weichen ab).")
             }
             guard Set(manifest.permissions ?? []) == Set(expected.permissions ?? []) else {
@@ -52,9 +53,11 @@ enum UkishimaWidgetInstaller {
     static func remove(_ widget: UkishimaWidget) throws {
         let store = UkishimaWidgetStore.shared
         let folder = widget.folder.standardizedFileURL
-        guard folder.path.hasPrefix(UkishimaWidgetStore.folder.standardizedFileURL.path + "/") else {
-            throw InstallError(message: "Das Widget liegt nicht im Widget-Ordner und wird nicht gelöscht.")
+        let home = widget.manifest.isApp ? UkishimaWidgetStore.appsFolder : UkishimaWidgetStore.folder
+        guard folder.path.hasPrefix(home.standardizedFileURL.path + "/") else {
+            throw InstallError(message: "„\(widget.manifest.name)“ liegt nicht in Ukishimas Ordner und wird nicht gelöscht.")
         }
+        if widget.manifest.isApp { UkishimaWebAppWindows.shared.close(id: widget.id) }
         try FileManager.default.removeItem(at: folder)
         store.forgetData(of: widget.id)
         store.reload()
@@ -95,11 +98,15 @@ enum UkishimaWidgetInstaller {
 
         let store = UkishimaWidgetStore.shared
         store.reload()
-        let existing = store.widgets.first { $0.id == manifest.id }
+        let existing = store.installed(id: manifest.id)
+        if let existing, existing.manifest.isApp != manifest.isApp {
+            throw InstallError(message: "Unter der ID „\(manifest.id)“ ist schon \(existing.manifest.isApp ? "eine App" : "ein Widget") installiert.")
+        }
         guard try check(manifest, existing) else { return nil }
 
-        try fileManager.createDirectory(at: UkishimaWidgetStore.folder, withIntermediateDirectories: true)
-        let target = UkishimaWidgetStore.folder.appendingPathComponent(manifest.id, isDirectory: true)
+        let home = manifest.isApp ? UkishimaWidgetStore.appsFolder : UkishimaWidgetStore.folder
+        try fileManager.createDirectory(at: home, withIntermediateDirectories: true)
+        let target = home.appendingPathComponent(manifest.id, isDirectory: true)
         if let existing, existing.folder.standardizedFileURL != target.standardizedFileURL {
             try fileManager.removeItem(at: existing.folder)
         }
@@ -182,7 +189,7 @@ enum UkishimaWidgetInstaller {
             alert.messageText = "„\(manifest.name)“\(version) installieren?"
             alert.informativeText = ""
         }
-        alert.informativeText += "Das Widget darf:\n" + permissionLines(for: manifest).map { "• \($0)" }.joined(separator: "\n")
+        alert.informativeText += (manifest.isApp ? "Die App darf:\n" : "Das Widget darf:\n") + permissionLines(for: manifest).map { "• \($0)" }.joined(separator: "\n")
         alert.addButton(withTitle: existing == nil ? "Installieren" : "Aktualisieren")
         alert.addButton(withTitle: "Abbrechen")
         NSApp.activate()

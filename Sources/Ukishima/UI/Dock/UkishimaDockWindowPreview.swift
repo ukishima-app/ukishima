@@ -94,6 +94,8 @@ final class UkishimaDockWindowPreview {
         let hosting = NSHostingView(rootView: UkishimaDockPreviewView(state: state))
         panel.contentView = hosting
         panel.setFrame(frame(size: hosting.fittingSize, edge: edge), display: true)
+        // The preview names its windows itself; the app's name above would sit on it.
+        UkishimaDockTooltip.shared.hide()
         panel.orderFrontRegardless()
         if !state.shown { DispatchQueue.main.async { self.state.shown = true } }
     }

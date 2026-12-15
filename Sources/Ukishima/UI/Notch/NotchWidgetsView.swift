@@ -258,6 +258,8 @@ struct UkishimaWidgetWebView: NSViewRepresentable {
     var zoom: CGFloat = 1
     /// Replaces the web view's own right-click menu when set.
     var menuItems: (@MainActor () -> [NSMenuItem])? = nil
+    /// An app in its own window: it scrolls, draws its own background and may select text.
+    var isApp = false
 
     /// A widget never scrolls: what does not fit stays hidden, without a scroll bar.
     private static let noScrolling = """
@@ -276,16 +278,18 @@ struct UkishimaWidgetWebView: NSViewRepresentable {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         let controller = WKUserContentController()
-        controller.addUserScript(WKUserScript(source: UkishimaWidgetBridge.shim,
+        controller.addUserScript(WKUserScript(source: isApp ? UkishimaWidgetBridge.appShim : UkishimaWidgetBridge.shim,
                                               injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        controller.addUserScript(WKUserScript(source: Self.noScrolling,
-                                              injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        if !isApp {
+            controller.addUserScript(WKUserScript(source: Self.noScrolling,
+                                                  injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
         controller.add(context.coordinator.bridge, name: UkishimaWidgetBridge.handlerName)
         configuration.userContentController = controller
 
         let webView = UkishimaWidgetWKWebView(frame: .zero, configuration: configuration)
         webView.menuItems = menuItems
-        webView.setValue(false, forKey: "drawsBackground")
+        if !isApp { webView.setValue(false, forKey: "drawsBackground") }
         webView.pageZoom = zoom
         webView.navigationDelegate = context.coordinator
         context.coordinator.bridge.webView = webView

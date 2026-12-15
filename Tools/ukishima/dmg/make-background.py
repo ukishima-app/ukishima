@@ -21,7 +21,7 @@ bg.paste(Image.new("RGB",(aw,ah),ink),(ox,oy),art)
 mask=Image.new("L",(W,H),0); m=ImageDraw.Draw(mask)
 for cx in (170,490):
     m.ellipse([(cx-105)*S,(210-95)*S,(cx+105)*S,(210+105)*S],fill=255)
-m.rounded_rectangle([90*S,300*S,570*S,352*S],radius=26*S,fill=255)
+m.rounded_rectangle([80*S,344*S,580*S,386*S],radius=22*S,fill=255)
 mask=mask.filter(ImageFilter.GaussianBlur(28*S))
 clear=Image.new("RGB",(W,H),(250,248,242))
 bg=Image.composite(clear,bg,mask.point(lambda a:int(a*0.92)))
@@ -40,7 +40,7 @@ tip=pts[-1]; ang=math.atan2(pts[-1][1]-pts[-4][1],pts[-1][0]-pts[-4][0])
 for da in (2.6,-2.6):
     d.line([tip,(tip[0]+14*S*math.cos(ang+da),tip[1]+14*S*math.sin(ang+da))],fill=ink,width=3*S)
 d.ellipse([pts[0][0]-1.5*S,pts[0][1]-1.5*S,pts[0][0]+1.5*S,pts[0][1]+1.5*S],fill=ink)
-center(312,"Erster Start: Systemeinstellungen › Datenschutz & Sicherheit › Dennoch öffnen",F("Medium",12),ink)
-center(330,"First launch: System Settings › Privacy & Security › Open Anyway",F("Regular",11),soft)
+center(352,"Erster Start: Systemeinstellungen › Datenschutz & Sicherheit › Dennoch öffnen",F("Medium",12),ink)
+center(369,"First launch: System Settings › Privacy & Security › Open Anyway",F("Regular",11),soft)
 out=sys.argv[1]
 bg.save(out,dpi=(144,144)); bg.resize((660,420),Image.LANCZOS).save(out.replace("@2x",""),dpi=(72,72))

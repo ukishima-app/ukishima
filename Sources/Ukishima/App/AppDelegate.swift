@@ -1816,6 +1816,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let ichibaItem = NSMenuItem(title: "Ichiba 市場", action: #selector(menuOpenIchiba), keyEquivalent: "")
         ichibaItem.target = self
         menu.addItem(ichibaItem)
+        menu.addItem(MainActor.assumeIsolated { UkishimaWebAppWindows.shared.menuItem() })
         menu.addItem(MainActor.assumeIsolated { UkishimaLauncherController.shared.menuItem() })
         menu.addItem(MainActor.assumeIsolated { UkishimaDockMenu.shared.menuItem() })
         if let finder = MainActor.assumeIsolated({ UkishimaPermissionMenu.shared.finderItem() }) { menu.addItem(finder) }

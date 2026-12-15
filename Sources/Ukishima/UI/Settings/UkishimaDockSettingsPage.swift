@@ -150,11 +150,37 @@ struct UkishimaDockScreenPicker: View {
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                SettingsCard(title: "Docks") {
+                    // Every display at a glance: one dock, two, or all of them.
+                    ForEach(Array(screens.enumerated()), id: \.offset) { _, screen in
+                        let id = UkishimaDockSettings.displayID(screen)
+                        SettingsRow(symbol: "display", title: UkishimaDockScreens.title(screen),
+                                    caption: settings.display(id).shown ? "Mit Ukishima-Dock" : "Ohne Dock") {
+                            Toggle(UkishimaDockScreens.title(screen), isOn: Binding(
+                                get: { settings.display(id).shown },
+                                set: { value in settings.update(id, relayout: true) { $0.shown = value } }))
+                                .labelsHidden()
+                        }
+                    }
+                    HStack(spacing: 8) {
+                        Button("Nur Hauptbildschirm") { setAll { $0 == 0 } }
+                        Button("Alle Bildschirme") { setAll { _ in true } }
+                    }
+                    .controlSize(.small)
+                }
             }
         }
         .onAppear(perform: refresh)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             refresh()
+        }
+    }
+
+    /// Turns the dock on or off on each display at once, by its place in the list.
+    private func setAll(_ shown: (Int) -> Bool) {
+        for (index, screen) in screens.enumerated() {
+            let value = shown(index)
+            settings.update(UkishimaDockSettings.displayID(screen), relayout: true) { $0.shown = value }
         }
     }
 
@@ -171,6 +197,7 @@ struct UkishimaDockScreenPicker: View {
 private struct UkishimaDockLayoutTab: View {
     @Binding var selected: String
     @ObservedObject private var settings = UkishimaDockSettings.shared
+    @AppStorage(IchibaAutoUpdate.key, store: UkishimaDockSettings.defaults) private var ichibaAutoUpdate = true
 
     private var look: UkishimaDockDisplay { settings.display(selected) }
 
@@ -232,6 +259,13 @@ private struct UkishimaDockLayoutTab: View {
             }
         }
         .disabled(!look.shown)
+
+        SettingsCard(title: "Ichiba") {
+            SettingsRow(symbol: "arrow.triangle.2.circlepath", title: "Widgets automatisch aktualisieren",
+                        caption: "Neue Versionen der Widgets aus Ichiba kommen von selbst, ohne neue Ukishima-Version. Braucht ein Update andere Rechte, wartet es in Ichiba auf deine Zustimmung.") {
+                Toggle("Widgets automatisch aktualisieren", isOn: $ichibaAutoUpdate).labelsHidden()
+            }
+        }
 
         SettingsCard(title: "Werkzeugleiste") {
             SettingsRow(symbol: "rectangle.topthird.inset.filled", title: "Werkzeugleiste über dem Dock",

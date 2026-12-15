@@ -9,10 +9,16 @@ import WebKit
 /// checked against the permissions in the widget's manifest.
 @MainActor
 final class UkishimaWidgetBridge: NSObject, WKScriptMessageHandler {
-    static let handlerName = "ukishima"
+    nonisolated static let handlerName = "ukishima"
 
-    /// Injected before the widget's own scripts run.
-    static let shim = """
+    /// Injected before a widget's own scripts run: dark, transparent, no text selection.
+    static let shim = makeShim(css: ":root{color-scheme:dark}html,body{margin:0;background:transparent;color:#fff;font:13px -apple-system,system-ui,sans-serif;-webkit-user-select:none;cursor:default}")
+
+    /// For apps in their own window: light or dark like the Mac, everything else up to the app.
+    static let appShim = makeShim(css: ":root{color-scheme:light dark}html,body{margin:0;font:13px -apple-system,system-ui,sans-serif}")
+
+    nonisolated private static func makeShim(css: String) -> String {
+        """
     (() => {
       let seq = 0;
       const pending = new Map();
@@ -41,10 +47,11 @@ final class UkishimaWidgetBridge: NSObject, WKScriptMessageHandler {
         system: Object.freeze({ info: () => call('system.info') })
       });
       const style = document.createElement('style');
-      style.textContent = ':root{color-scheme:dark}html,body{margin:0;background:transparent;color:#fff;font:13px -apple-system,system-ui,sans-serif;-webkit-user-select:none;cursor:default}';
+      style.textContent = '\(css)';
       document.documentElement.appendChild(style);
     })();
     """
+    }
 
     let widget: UkishimaWidget
     weak var webView: WKWebView?
@@ -76,7 +83,7 @@ final class UkishimaWidgetBridge: NSObject, WKScriptMessageHandler {
             guard let key = args["key"] as? String else { return fail(id, "Schlüssel fehlt") }
             let value = args["value"] ?? NSNull()
             guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]),
-                  data.count <= 64 * 1024,
+                  data.count <= (widget.manifest.isApp ? 1024 : 64) * 1024,
                   let text = String(data: data, encoding: .utf8) else {
                 return fail(id, "Wert ist zu groß oder nicht speicherbar")
             }

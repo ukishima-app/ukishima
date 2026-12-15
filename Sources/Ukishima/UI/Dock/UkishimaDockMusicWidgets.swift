@@ -95,7 +95,7 @@ private struct DockTransport: View {
             .buttonStyle(DockPressStyle())
             .disabled(music.playback == nil)
             .opacity(music.playback == nil ? 0.4 : 1)
-            .help(playing ? "Pause" : "Abspielen")
+            .dockTooltip(playing ? "Pause" : "Abspielen")
             .accessibilityLabel(playing ? "Pause" : "Abspielen")
             if showsNext { skip("forward.fill", .next, label: "Weiter") }
         }
@@ -111,7 +111,7 @@ private struct DockTransport: View {
         }
         .buttonStyle(DockPressStyle())
         .disabled(!music.canPerform(command))
-        .help(label)
+        .dockTooltip(label)
         .accessibilityLabel(label)
     }
 }
@@ -144,7 +144,7 @@ private struct DockSourceButton: View {
         .buttonStyle(DockPressStyle())
         .disabled(track == nil)
         .opacity(track == nil ? 0.4 : 1)
-        .help("\(name) öffnen")
+        .dockTooltip("\(name) öffnen")
         .accessibilityLabel("\(name) öffnen")
     }
 

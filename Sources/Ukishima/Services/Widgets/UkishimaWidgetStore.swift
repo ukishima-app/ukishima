@@ -23,6 +23,12 @@ struct UkishimaWidgetManifest: Codable, Equatable {
     var changes: String?
     /// Where it belongs among the dock's widgets: "Uhr", "Kalender", "Wetter" and so on.
     var category: String?
+    /// "app" for a web app that runs in its own window. A widget without it.
+    var kind: String?
+    /// Starting size of an app's window: [width, height] in points.
+    var window: [Double]?
+
+    var isApp: Bool { kind == "app" }
 
     var entryFile: String { entry ?? "index.html" }
 
@@ -134,6 +140,8 @@ final class UkishimaWidgetStore: ObservableObject {
     static let shared = UkishimaWidgetStore()
 
     @Published private(set) var widgets: [UkishimaWidget] = []
+    /// Web apps from Ichiba. They live in their own folder and never show up as widgets.
+    @Published private(set) var apps: [UkishimaWidget] = []
     /// One line per folder that could not be loaded, for the empty state.
     @Published private(set) var problems: [String] = []
     /// Bumped whenever a setting changes, so open widgets reload with it.
@@ -146,6 +154,15 @@ final class UkishimaWidgetStore: ObservableObject {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("Ukishima", isDirectory: true)
             .appendingPathComponent("Widgets", isDirectory: true)
+    }
+
+    static var appsFolder: URL {
+        folder.deletingLastPathComponent().appendingPathComponent("Apps", isDirectory: true)
+    }
+
+    /// A widget or an app with this ID.
+    func installed(id: String) -> UkishimaWidget? {
+        widgets.first { $0.id == id } ?? apps.first { $0.id == id }
     }
 
     private init() {
@@ -171,9 +188,19 @@ final class UkishimaWidgetStore: ObservableObject {
     }
 
     func reload() {
+        let widgetScan = Self.scan(Self.folder, apps: false)
+        let appScan = Self.scan(Self.appsFolder, apps: true)
+        let issues = widgetScan.issues + appScan.issues
+        if widgets != widgetScan.found { widgets = widgetScan.found }
+        if apps != appScan.found { apps = appScan.found }
+        if problems != issues { problems = issues }
+    }
+
+    /// Reads one folder. Widgets and apps each only count in their own folder.
+    private static func scan(_ base: URL, apps: Bool) -> (found: [UkishimaWidget], issues: [String]) {
         let fileManager = FileManager.default
-        try? fileManager.createDirectory(at: Self.folder, withIntermediateDirectories: true)
-        let entries = (try? fileManager.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil,
+        try? fileManager.createDirectory(at: base, withIntermediateDirectories: true)
+        let entries = (try? fileManager.contentsOfDirectory(at: base, includingPropertiesForKeys: nil,
                                                              options: [.skipsHiddenFiles])) ?? []
         var found: [UkishimaWidget] = []
         var issues: [String] = []
@@ -183,6 +210,10 @@ final class UkishimaWidgetStore: ObservableObject {
             guard let data = try? Data(contentsOf: manifestURL),
                   let manifest = try? JSONDecoder().decode(UkishimaWidgetManifest.self, from: data) else {
                 issues.append("\(directory.lastPathComponent): manifest.json ist ungültig")
+                continue
+            }
+            guard manifest.isApp == apps else {
+                issues.append("\(directory.lastPathComponent): liegt im falschen Ordner")
                 continue
             }
             let widget = UkishimaWidget(manifest: manifest, folder: directory.standardizedFileURL)
@@ -198,8 +229,7 @@ final class UkishimaWidgetStore: ObservableObject {
             }
             found.append(widget)
         }
-        if widgets != found { widgets = found }
-        if problems != issues { problems = issues }
+        return (found, issues)
     }
 
     private func settingKey(_ widget: UkishimaWidget, _ setting: UkishimaWidgetSetting) -> String {

@@ -81,6 +81,34 @@ Every call returns a promise.
 | `host.media.nowPlaying()` | `{ title, artist, album, isPlaying, elapsed, duration }` or `null` |
 | `host.system.info()` | `{ cpu, memoryUsed, memoryTotal, thermal }` |
 
+## Web apps
+
+A web app is built like a widget, with one more field: `"kind": "app"`. It runs in its own resizable window instead of the notch or the dock, scrolls, and follows the Mac's light or dark appearance. Ukishima opens it from Ichiba and from **Apps** in the menu bar menu.
+
+```json
+{
+  "id": "com.example.apps.notes",
+  "name": "Notes",
+  "version": "1.0.0",
+  "kind": "app",
+  "window": [960, 680],
+  "permissions": ["network:api.example.com"]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `kind` | `"app"`; without it the package is a widget |
+| `window` | Starting size of the window in points, `[width, height]`; 960 × 680 by default |
+
+An app has the same limits and the same host API as a widget: only its own folder, the network only to its `network:` hosts, and data only through `host.storage`, with up to 1 MB per value. `sizes` and `places` do not apply. Apps are kept in `~/Library/Application Support/Ukishima/Apps/`.
+
+## Updates
+
+Ukishima checks the catalog 20 seconds after launch and every 4 hours. Every installed widget and app is compared on its own: when the catalog has a higher `version`, that one package is downloaded, checked and installed, the others stay as they are. An update that asks for other permissions waits in Ichiba until it is confirmed. Automatic updates can be turned off for everything in the dock settings, or for one widget or app on its Ichiba page.
+
+So a fixed or new widget only needs a new version in the catalog, not a new Ukishima release.
+
 ## Ichiba
 
 Ichiba (市場, "market") is the window in Ukishima for finding, installing and removing widgets. It reads the catalog from the public repository [ukishima-app/widgets](https://github.com/ukishima-app/widgets). For its cards, `manifest.json` knows these extra fields:
@@ -93,10 +121,10 @@ Ichiba (市場, "market") is the window in Ukishima for finding, installing and 
 | `preview` | Three lines for the preview: label, value, label |
 | `changes` | What is new in this version |
 
-To publish, put the widget folders next to this file and run:
+To publish, put the widget and app folders next to this file and run:
 
 ```sh
 python3 Widgets/publish.py ../Ukishima-Widgets
 ```
 
-The script packs every widget folder as `packages/<id>-<version>.jbwidget`, writes `index.json` with SHA-256 checksums and stops when a widget changed but its version did not. Ukishima installs a package from the catalog only when checksum, id, version and permissions match the catalog.
+The script packs every folder as `packages/<id>-<version>.jbwidget`, writes `index.json` with widgets under `widgets` and apps under `apps`, adds SHA-256 checksums and stops when a widget changed but its version did not. Ukishima installs a package from the catalog only when checksum, id, version and permissions match the catalog.

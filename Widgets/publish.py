@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Jakob Benkner
-"""Packs every widget in this folder and writes the Ichiba catalog.
+"""Packs every widget and web app in this folder and writes the Ichiba catalog.
 
 Usage: python3 Widgets/publish.py <catalog-folder>
 
@@ -62,6 +62,7 @@ def main():
     os.makedirs(packages, exist_ok=True)
 
     entries = []
+    apps = []
     for name in sorted(os.listdir(source)):
         folder = os.path.join(source, name)
         manifest_path = os.path.join(folder, "manifest.json")
@@ -90,10 +91,10 @@ def main():
             "package": f"packages/{file_name}",
             "sha256": sha256(target),
         }
-        for key in ("description", "permissions", "places", "preview", "changes"):
+        for key in ("description", "permissions", "places", "preview", "changes", "kind", "window"):
             if key in manifest:
                 entry[key] = manifest[key]
-        entries.append(entry)
+        (apps if manifest.get("kind") == "app" else entries).append(entry)
         print(f"  {manifest['name']} {manifest['version']}  {entry['sha256'][:12]}")
 
     readme = os.path.join(catalog, "README.md")
@@ -103,9 +104,9 @@ def main():
                      "index.json and packages/ are generated with Widgets/publish.py in the Ukishima repository.\n\n"
                      "© 2026 Jakob Benkner · jblab.de\n")
     with open(os.path.join(catalog, "index.json"), "w", encoding="utf-8") as fh:
-        json.dump({"version": 1, "widgets": entries, "apps": []}, fh, ensure_ascii=False, indent=2)
+        json.dump({"version": 1, "widgets": entries, "apps": apps}, fh, ensure_ascii=False, indent=2)
         fh.write("\n")
-    print(f"publish: {len(entries)} Widgets -> {os.path.join(catalog, 'index.json')}")
+    print(f"publish: {len(entries)} Widgets, {len(apps)} Apps -> {os.path.join(catalog, 'index.json')}")
 
 
 if __name__ == "__main__":

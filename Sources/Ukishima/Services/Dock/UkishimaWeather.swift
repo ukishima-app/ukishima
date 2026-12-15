@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Jakob Benkner
 
 import Foundation
+import AppKit
 import SwiftUI
 
 /// The weather for the dock's weather widgets, from Open-Meteo: no account,
@@ -53,6 +54,21 @@ final class UkishimaWeather: ObservableObject {
     }
 
     private var coordinates: (latitude: Double, longitude: Double, name: String)?
+
+    /// The detailed forecast for this place in the browser: the week, hour by hour, from meteoblue.
+    func openForecast() {
+        var url: URL?
+        if let spot = coordinates {
+            let lat = String(format: "%.3f%@", abs(spot.latitude), spot.latitude >= 0 ? "N" : "S")
+            let lon = String(format: "%.3f%@", abs(spot.longitude), spot.longitude >= 0 ? "E" : "W")
+            url = URL(string: "https://www.meteoblue.com/de/wetter/woche/\(lat)\(lon)")
+        } else if !place.isEmpty {
+            var parts = URLComponents(string: "https://www.google.com/search")
+            parts?.queryItems = [URLQueryItem(name: "q", value: "Wetter \(place)")]
+            url = parts?.url
+        }
+        if let url { NSWorkspace.shared.open(url) }
+    }
     private var timer: Timer?
 
     private init() {

@@ -13,7 +13,7 @@ struct IchibaIndex: Codable {
     var apps: [IchibaEntry]?
 }
 
-/// One widget in the catalog. `package` is relative to the catalog base URL.
+/// One widget or web app in the catalog. `package` is relative to the catalog base URL.
 struct IchibaEntry: Codable, Equatable {
     let id: String
     let name: String
@@ -24,11 +24,13 @@ struct IchibaEntry: Codable, Equatable {
     var places: [String]?
     var preview: [String]?
     var changes: String?
+    /// "app" for entries in the catalog's apps list.
+    var kind: String?
     let package: String
     let sha256: String
 
     var manifest: UkishimaWidgetManifest {
-        UkishimaWidgetManifest(id: id, name: name, version: version, permissions: permissions)
+        UkishimaWidgetManifest(id: id, name: name, version: version, permissions: permissions, kind: kind)
     }
 }
 
@@ -60,6 +62,10 @@ struct IchibaItem: Identifiable, Equatable {
     let catalogVersion: String?
     let installed: UkishimaWidget?
     let entry: IchibaEntry?
+    let isApp: Bool
+
+    /// "Das Widget" or "Die App", for sentences about this item.
+    var subject: String { isApp ? "Die App" : "Das Widget" }
 
     var installedVersion: String? { installed.map { $0.manifest.version ?? "?" } }
     var shownVersion: String { catalogVersion ?? installedVersion ?? "" }
@@ -71,7 +77,8 @@ struct IchibaItem: Identifiable, Equatable {
     }
 
     var placesText: String {
-        places.map { $0 == "desktop" ? "Dock" : "Notch" }.joined(separator: " · ")
+        if isApp { return "Eigenes Fenster" }
+        return places.map { $0 == "desktop" ? "Dock" : "Notch" }.joined(separator: " · ")
     }
 
     /// Short form for cards: "Musik", "Netzwerk", "Keine".
@@ -84,7 +91,7 @@ struct IchibaItem: Identifiable, Equatable {
     }
 
     var manifestForRights: UkishimaWidgetManifest {
-        UkishimaWidgetManifest(id: id, name: name, permissions: permissions)
+        UkishimaWidgetManifest(id: id, name: name, permissions: permissions, kind: isApp ? "app" : nil)
     }
 }
 
@@ -100,6 +107,7 @@ final class IchibaModel: ObservableObject {
     @Published var query = ""
     @Published var path: [String] = []
     @Published private(set) var catalog: [IchibaEntry] = []
+    @Published private(set) var catalogApps: [IchibaEntry] = []
     @Published private(set) var state: LoadState = .idle
     @Published private(set) var busy: Set<String> = []
     @Published var pendingInstall: IchibaItem?
@@ -128,7 +136,7 @@ final class IchibaModel: ObservableObject {
     func load() async {
         if catalog.isEmpty, let cached = try? Data(contentsOf: Self.cacheURL),
            let index = try? JSONDecoder().decode(IchibaIndex.self, from: cached) {
-            catalog = index.widgets
+            apply(index)
         }
         state = .loading
         do {
@@ -140,7 +148,7 @@ final class IchibaModel: ObservableObject {
                 throw UkishimaWidgetInstaller.InstallError(message: "Der Katalog antwortet nicht (Status \((response as? HTTPURLResponse)?.statusCode ?? 0)).")
             }
             let index = try JSONDecoder().decode(IchibaIndex.self, from: data)
-            catalog = index.widgets
+            apply(index)
             try? FileManager.default.createDirectory(at: Self.cacheURL.deletingLastPathComponent(),
                                                      withIntermediateDirectories: true)
             try? data.write(to: Self.cacheURL, options: .atomic)
@@ -153,18 +161,31 @@ final class IchibaModel: ObservableObject {
         store.reload()
     }
 
+    /// Every entry in the apps list is an app, whatever it says itself.
+    private func apply(_ index: IchibaIndex) {
+        catalog = index.widgets.filter { $0.kind != "app" }
+        catalogApps = (index.apps ?? []).map { entry in
+            var entry = entry
+            entry.kind = "app"
+            return entry
+        }
+    }
+
     // MARK: Items
 
     func items(for tab: IchibaTab) -> [IchibaItem] {
-        let installed = store.widgets
         var result: [IchibaItem] = []
         switch tab {
         case .apps:
-            return []
+            result = catalogApps.map { entry in item(entry: entry, installed: store.apps.first { $0.id == entry.id }) }
+            // Apps installed from a file, which the catalog does not know.
+            result += store.apps.filter { app in !catalogApps.contains { $0.id == app.id } }
+                .map { item(entry: nil, installed: $0) }
         case .widgets:
-            result = catalog.map { entry in item(entry: entry, installed: installed.first { $0.id == entry.id }) }
+            result = catalog.map { entry in item(entry: entry, installed: store.widgets.first { $0.id == entry.id }) }
         case .installed:
-            result = installed.map { widget in item(entry: catalog.first { $0.id == widget.id }, installed: widget) }
+            result = store.widgets.map { widget in item(entry: catalog.first { $0.id == widget.id }, installed: widget) }
+                + store.apps.map { app in item(entry: catalogApps.first { $0.id == app.id }, installed: app) }
         }
         let needle = query.trimmingCharacters(in: .whitespaces)
         guard !needle.isEmpty else { return result }
@@ -175,8 +196,8 @@ final class IchibaModel: ObservableObject {
     }
 
     func item(id: String) -> IchibaItem? {
-        let widget = store.widgets.first { $0.id == id }
-        let entry = catalog.first { $0.id == id }
+        let widget = store.installed(id: id)
+        let entry = catalog.first { $0.id == id } ?? catalogApps.first { $0.id == id }
         guard widget != nil || entry != nil else { return nil }
         return item(entry: entry, installed: widget)
     }
@@ -194,7 +215,8 @@ final class IchibaModel: ObservableObject {
             changes: entry?.changes ?? manifest?.changes,
             catalogVersion: entry?.version,
             installed: installed,
-            entry: entry)
+            entry: entry,
+            isApp: entry?.kind == "app" || manifest?.isApp == true)
     }
 
     // MARK: Actions
@@ -230,7 +252,11 @@ final class IchibaModel: ObservableObject {
                 throw UkishimaWidgetInstaller.InstallError(message: "Die Prüfsumme des Pakets stimmt nicht. Es wurde nicht installiert.")
             }
             try data.write(to: temp)
+            // An open app gets its new version on the next start.
+            let wasOpen = entry.kind == "app" && UkishimaWebAppWindows.shared.isOpen(entry.id)
+            if wasOpen { UkishimaWebAppWindows.shared.close(id: entry.id) }
             try UkishimaWidgetInstaller.installFromCatalog(temp, expected: entry.manifest)
+            if wasOpen { UkishimaWebAppWindows.shared.open(id: entry.id) }
         } catch {
             errorMessage = error.localizedDescription
         }
