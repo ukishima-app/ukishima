@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.analogclock.classic",
+  "name": "Analoguhr klassisch",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.3.0",
+  "builtIn": "analogclock.classic",
+  "data": [
+    "time"
+  ],
+  "dockWidths": [
+    56,
+    56,
+    56
+  ],
+  "dockHeight": 1,
+  "category": "Uhr",
+  "description": "Eine klassische Analoguhr mit Ziffern.",
+  "preview": [
+    "Uhr",
+    "Zeiger",
+    "klassisch"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

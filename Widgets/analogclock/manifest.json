@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.analogclock",
+  "name": "Analoguhr minimal",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.3.0",
+  "builtIn": "analogclock",
+  "data": [
+    "time"
+  ],
+  "dockWidths": [
+    56,
+    56,
+    56
+  ],
+  "dockHeight": 1,
+  "category": "Uhr",
+  "description": "Eine schlichte Analoguhr.",
+  "preview": [
+    "Uhr",
+    "Zeiger",
+    "minimal"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

@@ -218,7 +218,7 @@ enum UkishimaBuiltInWidgets {
     /// Looks a widget comes in, beyond colours: where the choice is kept, and each choice.
     static func variants(_ id: String) -> (key: WritableKeyPath<UkishimaWidgetStyle, String?>, fallback: String,
                                          choices: [(value: String, title: String)])? {
-        let id = UkishimaWidgetID.base(id)
+        let id = UkishimaWidgetID.kind(id)
         switch id {
         case "clock":
             return (\.clockFace, "standard", [("standard", "Standard"), ("minimal", "Minimal"),
@@ -232,19 +232,19 @@ enum UkishimaBuiltInWidgets {
 
     /// Widgets with symbols whose colours can be chosen.
     static func hasSymbols(_ id: String) -> Bool {
-        let id = UkishimaWidgetID.base(id)
+        let id = UkishimaWidgetID.kind(id)
         return id.hasPrefix("weather") || ["cpu", "ram", "battery", "disk"].contains(id)
     }
 
     /// Calendar widgets that can warn before an event.
     static func hasEventAlert(_ id: String) -> Bool {
-        let id = UkishimaWidgetID.base(id)
+        let id = UkishimaWidgetID.kind(id)
         return ["agenda", "upcoming", "events", "month", "daybrowser", "minimonth", "date"].contains(id)
     }
 
     /// The options a widget offers beyond colours.
     static func options(_ id: String) -> [(key: WritableKeyPath<UkishimaWidgetStyle, Bool?>, title: String, fallback: Bool)] {
-        let id = UkishimaWidgetID.base(id)
+        let id = UkishimaWidgetID.kind(id)
         switch id {
         case "clock", "clock.minimal", "clock.matrix", "clock.segment": return [(\.seconds, "Sekunden anzeigen", false)]
         case "analogclock": return [(\.lightFace, "Helles Zifferblatt", true)]

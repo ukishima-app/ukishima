@@ -1,0 +1,27 @@
+{
+  "id": "de.jblab.widgets.weather.horizon",
+  "name": "Horizont",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.3.0",
+  "builtIn": "weather.horizon",
+  "data": [
+    "weather"
+  ],
+  "dockWidths": [
+    120,
+    170,
+    230
+  ],
+  "dockHeight": 1.2,
+  "tintable": false,
+  "tap": "forecast",
+  "category": "Wetter",
+  "description": "Der Himmel gerade: Tag, Dämmerung oder Nacht, die Sonne auf ihrem Bogen. Für Orte in Deutschland vom Deutschen Wetterdienst, sonst von Open-Meteo.",
+  "preview": [
+    "Horizont",
+    "Tag",
+    "12°"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

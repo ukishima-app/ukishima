@@ -1,0 +1,136 @@
+{
+  "formatVersion": 1,
+  "layouts": [
+    {
+      "when": {
+        "vertical": true
+      },
+      "view": {
+        "column": [
+          {
+            "figure": {
+              "symbol": "thermometer.medium",
+              "value": "{weather.feelsLike|deg}"
+            },
+            "frame": "fill"
+          },
+          {
+            "figure": {
+              "symbol": "humidity",
+              "value": "{weather.humidity|percent}"
+            },
+            "frame": "fill"
+          },
+          {
+            "figure": {
+              "symbol": "wind",
+              "value": "{weather.wind|kmh}"
+            },
+            "frame": "fill"
+          }
+        ],
+        "spacing": 0.08
+      }
+    },
+    {
+      "when": {
+        "width": "narrow"
+      },
+      "view": {
+        "row": [
+          {
+            "figure": {
+              "symbol": "thermometer.medium",
+              "value": "{weather.feelsLike|deg}"
+            },
+            "frame": "fill"
+          },
+          {
+            "figure": {
+              "symbol": "humidity",
+              "value": "{weather.humidity|percent}"
+            },
+            "frame": "fill"
+          },
+          {
+            "figure": {
+              "symbol": "wind",
+              "value": "{weather.wind|kmh}"
+            },
+            "frame": "fill"
+          }
+        ],
+        "spacing": 0.14,
+        "padding": "inset"
+      }
+    },
+    {
+      "view": {
+        "row": [
+          {
+            "column": [
+              {
+                "if": {
+                  "density": "regular+"
+                },
+                "then": {
+                  "text": "{weather.place}",
+                  "size": 0.15,
+                  "min": 10,
+                  "weight": "semibold"
+                }
+              },
+              {
+                "text": "{weather.temperature|deg}",
+                "size": 0.4,
+                "weight": "semibold",
+                "digits": true
+              },
+              {
+                "if": {
+                  "density": "regular+"
+                },
+                "then": {
+                  "text": "↑{weather.high|deg} ↓{weather.low|deg}",
+                  "size": 0.13,
+                  "min": 9,
+                  "weight": "medium",
+                  "color": "secondary",
+                  "digits": true
+                }
+              }
+            ],
+            "spacing": 0,
+            "align": "leading"
+          },
+          {
+            "divider": {}
+          },
+          {
+            "figure": {
+              "symbol": "thermometer.medium",
+              "value": "{weather.feelsLike|deg}"
+            },
+            "frame": "fill"
+          },
+          {
+            "figure": {
+              "symbol": "humidity",
+              "value": "{weather.humidity|percent}"
+            },
+            "frame": "fill"
+          },
+          {
+            "figure": {
+              "symbol": "wind",
+              "value": "{weather.wind|kmh}"
+            },
+            "frame": "fill"
+          }
+        ],
+        "spacing": 0.14,
+        "padding": "inset"
+      }
+    }
+  ]
+}

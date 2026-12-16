@@ -48,6 +48,50 @@ def contents(path):
         return sorted((name, hashlib.sha256(archive.read(name)).hexdigest()) for name in archive.namelist())
 
 
+BLOCKS = {"row", "column", "text", "symbol", "figure", "spacer", "divider", "repeat", "if", "clock", "sky"}
+KEYS = BLOCKS | {"spacing", "align", "padding", "size", "min", "weight", "color", "digits", "frame", "then", "else"}
+WHEN = {"vertical", "width", "density"}
+
+
+def check_blueprint(name, folder):
+    """Stops on a blueprint Ukishima could not draw: unknown blocks, keys or conditions."""
+    with open(os.path.join(folder, "blueprint.json"), encoding="utf-8") as fh:
+        doc = json.load(fh)
+    if doc.get("formatVersion", 1) != 1 or not doc.get("layouts"):
+        sys.exit(f"publish: {name}/blueprint.json braucht formatVersion 1 und layouts")
+
+    def when(cond, where):
+        for key in cond:
+            if key not in WHEN:
+                sys.exit(f"publish: {name}: unbekannte Bedingung „{key}“ in {where}")
+
+    def node(n, where, depth=0):
+        if depth > 12:
+            sys.exit(f"publish: {name}: zu tief verschachtelt in {where}")
+        blocks = [k for k in n if k in BLOCKS]
+        if len(blocks) != 1:
+            sys.exit(f"publish: {name}: {where} braucht genau einen Baustein, hat {blocks or 'keinen'}")
+        for key in n:
+            if key not in KEYS:
+                sys.exit(f"publish: {name}: unbekannter Schlüssel „{key}“ in {where}")
+        kind = blocks[0]
+        if kind in ("row", "column"):
+            for i, child in enumerate(n[kind]):
+                node(child, f"{where}/{kind}[{i}]", depth + 1)
+        elif kind == "repeat":
+            node(n[kind]["item"], f"{where}/repeat", depth + 1)
+        elif kind == "if":
+            if isinstance(n["if"], dict):
+                when(n["if"], where)
+            for branch in ("then", "else"):
+                if branch in n:
+                    node(n[branch], f"{where}/{branch}", depth + 1)
+
+    for i, layout in enumerate(doc["layouts"]):
+        when(layout.get("when", {}), f"layouts[{i}]")
+        node(layout["view"], f"layouts[{i}]")
+
+
 def sha256(path):
     with open(path, "rb") as fh:
         return hashlib.sha256(fh.read()).hexdigest()
@@ -63,6 +107,7 @@ def main():
 
     entries = []
     apps = []
+    blueprints = []
     for name in sorted(os.listdir(source)):
         folder = os.path.join(source, name)
         manifest_path = os.path.join(folder, "manifest.json")
@@ -91,7 +136,7 @@ def main():
             "package": f"packages/{file_name}",
             "sha256": sha256(target),
         }
-        for key in ("description", "permissions", "places", "preview", "changes", "kind", "window"):
+        for key in ("description", "permissions", "places", "preview", "changes", "kind", "window", "minAppVersion", "data"):
             if key in manifest:
                 entry[key] = manifest[key]
         # The picture for Ichiba lies beside the packages, so the catalog shows it before installing.
@@ -103,7 +148,10 @@ def main():
             shot_name = f"{manifest['id']}-{manifest['version']}{ext}"
             shutil.copyfile(os.path.join(folder, shot), os.path.join(shots, shot_name))
             entry["screenshot"] = f"screenshots/{shot_name}"
-        (apps if manifest.get("kind") == "app" else entries).append(entry)
+        kind = manifest.get("kind")
+        if kind == "blueprint":
+            check_blueprint(name, folder)
+        (apps if kind == "app" else blueprints if kind == "blueprint" else entries).append(entry)
         print(f"  {manifest['name']} {manifest['version']}  {entry['sha256'][:12]}")
 
     readme = os.path.join(catalog, "README.md")
@@ -113,9 +161,9 @@ def main():
                      "index.json and packages/ are generated with Widgets/publish.py in the Ukishima repository.\n\n"
                      "© 2026 Jakob Benkner · jblab.de\n")
     with open(os.path.join(catalog, "index.json"), "w", encoding="utf-8") as fh:
-        json.dump({"version": 1, "widgets": entries, "apps": apps}, fh, ensure_ascii=False, indent=2)
+        json.dump({"version": 1, "widgets": entries, "apps": apps, "blueprints": blueprints}, fh, ensure_ascii=False, indent=2)
         fh.write("\n")
-    print(f"publish: {len(entries)} Widgets, {len(apps)} Apps -> {os.path.join(catalog, 'index.json')}")
+    print(f"publish: {len(entries)} Widgets, {len(apps)} Apps, {len(blueprints)} Baupläne -> {os.path.join(catalog, 'index.json')}")
 
 
 if __name__ == "__main__":

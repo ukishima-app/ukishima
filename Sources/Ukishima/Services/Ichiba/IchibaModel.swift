@@ -11,6 +11,8 @@ struct IchibaIndex: Codable {
     var version: Int
     var widgets: [IchibaEntry]
     var apps: [IchibaEntry]?
+    /// Blueprint widgets, in a list of their own: Ukishima before 0.3 never reads it.
+    var blueprints: [IchibaEntry]?
 }
 
 /// One widget or web app in the catalog. `package` is relative to the catalog base URL.
@@ -28,6 +30,10 @@ struct IchibaEntry: Codable, Equatable {
     var kind: String?
     /// A picture of the app, relative to the catalog base URL.
     var screenshot: String?
+    /// The oldest Ukishima version that can show it.
+    var minAppVersion: String?
+    /// Blueprint: the data it reads, such as "weather".
+    var data: [String]?
     let package: String
     let sha256: String
 
@@ -176,7 +182,12 @@ final class IchibaModel: ObservableObject {
 
     /// Every entry in the apps list is an app, whatever it says itself.
     private func apply(_ index: IchibaIndex) {
-        catalog = index.widgets.filter { $0.kind != "app" }
+        let blueprints = (index.blueprints ?? []).map { entry in
+            var entry = entry
+            entry.kind = "blueprint"
+            return entry
+        }
+        catalog = (index.widgets.filter { $0.kind != "app" } + blueprints).filter { UkishimaVersion.fits($0.minAppVersion) }
         catalogApps = (index.apps ?? []).map { entry in
             var entry = entry
             entry.kind = "app"

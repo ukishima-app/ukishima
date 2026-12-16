@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "layouts": [
+    {
+      "view": {
+        "text": "{weather.temperature|deg}",
+        "size": 0.34,
+        "weight": "semibold",
+        "digits": true
+      }
+    }
+  ]
+}

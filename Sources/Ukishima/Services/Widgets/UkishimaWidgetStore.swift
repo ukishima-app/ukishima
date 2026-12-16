@@ -36,10 +36,29 @@ struct UkishimaWidgetManifest: Codable, Equatable {
     var icon: String?
     /// A picture of the app for Ichiba, a file in its folder.
     var screenshot: String?
+    /// Blueprint: the data services it reads, such as "weather" or "time".
+    var data: [String]?
+    /// Blueprint: width in the dock for narrow, normal and wide, in points at an icon size of 56.
+    var dockWidths: [Double]?
+    /// Blueprint: height in a vertical dock as a multiple of the icon size.
+    var dockHeight: Double?
+    /// Blueprint: offers the colour of the sky as its tile.
+    var tintable: Bool?
+    /// Blueprint: what a click does, "forecast" for the weather forecast.
+    var tap: String?
+    /// Blueprint: the widget Ukishima brought itself before, which this one replaces.
+    var builtIn: String?
+    /// The oldest Ukishima version that can show it, such as "0.3.0".
+    var minAppVersion: String?
 
     var isApp: Bool { kind == "app" }
+    /// A blueprint widget: Ukishima draws it natively from its blueprint.json.
+    var isBlueprint: Bool { kind == "blueprint" }
 
-    var entryFile: String { entry ?? "index.html" }
+    var entryFile: String { entry ?? (isBlueprint ? "blueprint.json" : "index.html") }
+
+    /// Whether this Ukishima is new enough for it.
+    var fitsThisVersion: Bool { UkishimaVersion.fits(minAppVersion) }
 
     /// The first size the widget lists; medium when it lists none.
     var size: UkishimaWidgetSize { UkishimaWidgetSize(rawValue: sizes?.first ?? "") ?? .medium }
@@ -119,6 +138,16 @@ enum UkishimaWidgetSettingValue: Codable, Equatable {
         case .text(let text): return text == "true"
         case .flag(let flag): return flag
         }
+    }
+}
+
+/// The running Ukishima's version, compared with a package's minAppVersion.
+enum UkishimaVersion {
+    static let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+
+    static func fits(_ minimum: String?) -> Bool {
+        guard let minimum, !minimum.isEmpty else { return true }
+        return current.compare(minimum, options: .numeric) != .orderedAscending
     }
 }
 
@@ -237,6 +266,10 @@ final class UkishimaWidgetStore: ObservableObject {
             guard let data = try? Data(contentsOf: manifestURL),
                   let manifest = try? JSONDecoder().decode(UkishimaWidgetManifest.self, from: data) else {
                 issues.append("\(directory.lastPathComponent): manifest.json ist ungültig")
+                continue
+            }
+            guard manifest.fitsThisVersion else {
+                issues.append("\(directory.lastPathComponent): braucht Ukishima \(manifest.minAppVersion ?? "")")
                 continue
             }
             guard manifest.isApp == apps else {

@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.clock.segment",
+  "name": "Neon-Segmentuhr",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.3.0",
+  "builtIn": "clock.segment",
+  "data": [
+    "time"
+  ],
+  "dockWidths": [
+    80,
+    150,
+    210
+  ],
+  "dockHeight": 1.15,
+  "category": "Uhr",
+  "description": "Die Uhrzeit in leuchtenden Segmenten.",
+  "preview": [
+    "Uhr",
+    "14:05",
+    "Neon"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

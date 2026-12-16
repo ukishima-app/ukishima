@@ -290,7 +290,8 @@ struct UkishimaDockView: View {
 
     /// Shape of each installed web widget, by its dock id.
     private var webAspects: [String: CGFloat] {
-        Dictionary(store.widgets.map { ("web.\($0.id)", $0.manifest.size.aspect) }, uniquingKeysWith: { a, _ in a })
+        Dictionary(store.widgets.filter { !$0.manifest.isBlueprint }.map { ("web.\($0.id)", $0.manifest.size.aspect) },
+                   uniquingKeysWith: { a, _ in a })
     }
 
     private func widget(_ id: String, width: UkishimaDockWidth) -> some View {
@@ -1060,6 +1061,7 @@ enum DockWidgetWidths {
     }
 
     static func value(_ kind: String, _ width: UkishimaDockWidth, icon: CGFloat) -> CGFloat {
+        if let blueprint = UkishimaBlueprints.dockWidth(kind, width, icon: icon) { return blueprint }
         let kind = base(kind)
         if kind.hasPrefix("divider") { return max(9, (icon * 0.16).rounded()) }
         if kind.hasPrefix("spacer") { return (icon * 0.45).rounded() }
@@ -1095,6 +1097,7 @@ enum DockWidgetWidths {
 
     /// Height in a vertical dock, as a multiple of the icon.
     static func verticalHeight(_ kind: String) -> CGFloat {
+        if let blueprint = UkishimaBlueprints.dockHeight(kind) { return blueprint }
         let kind = base(kind)
         if kind.hasPrefix("divider") { return 0.16 }
         if kind.hasPrefix("spacer") { return 0.45 }
@@ -1136,7 +1139,7 @@ struct UkishimaDockWidgetView: View {
     /// their own, the look is part of what they are.
     private var style: UkishimaWidgetStyle {
         var style = styleOverride ?? settings.style(of: id, on: display)
-        switch UkishimaWidgetID.base(id) {
+        switch UkishimaWidgetID.kind(id) {
         case "clock.minimal": style.clockFace = "minimal"
         case "clock.matrix": style.clockFace = "matrix"
         case "clock.segment": style.clockFace = "segment"
@@ -1157,7 +1160,27 @@ struct UkishimaDockWidgetView: View {
     }
 
     @ViewBuilder private var content: some View {
-        let id = UkishimaWidgetID.base(self.id)
+        let base = UkishimaWidgetID.base(id)
+        if base.hasPrefix("web."), let installed = store.widgets.first(where: { "web.\($0.id)" == base }) {
+            if installed.manifest.isBlueprint {
+                UkishimaBlueprintWidget(widget: installed, dockID: id, vertical: vertical, width: width)
+            } else {
+                UkishimaDockWebWidget(widget: installed, vertical: vertical, width: width, menuItems: webMenu)
+            }
+        } else {
+            UkishimaBuiltInWidgetContent(id: base, vertical: vertical, width: width)
+        }
+    }
+}
+
+/// The widgets Ukishima draws itself. Blueprints from Ichiba use them too:
+/// a clock or the horizon draws with these, inside its blueprint.
+struct UkishimaBuiltInWidgetContent: View {
+    let id: String
+    let vertical: Bool
+    let width: UkishimaDockWidth
+
+    var body: some View {
         switch id {
         case "clock", "clock.minimal", "clock.matrix", "clock.segment": UkishimaDockClock(vertical: vertical, width: width)
         case "agenda": UkishimaDockAgenda(vertical: vertical, width: width)
@@ -1192,9 +1215,7 @@ struct UkishimaDockWidgetView: View {
         case "disk": UkishimaDockDisk(vertical: vertical, width: width)
         case "network": UkishimaDockNetwork(vertical: vertical, width: width)
         default:
-            if let web = store.widgets.first(where: { "web.\($0.id)" == UkishimaWidgetID.base(id) }) {
-                UkishimaDockWebWidget(widget: web, vertical: vertical, width: width, menuItems: webMenu)
-            }
+            EmptyView()
         }
     }
 }

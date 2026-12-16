@@ -133,6 +133,12 @@ enum UkishimaWidgetID {
     static func base(_ id: String) -> String {
         id.split(separator: "#", maxSplits: 1).first.map(String.init) ?? id
     }
+
+    /// What a dock entry is for its looks and options: a blueprint counts as
+    /// the built-in widget it replaces, everything else as itself.
+    static func kind(_ id: String) -> String {
+        UkishimaBlueprints.builtIn(for: id) ?? base(id)
+    }
 }
 
 /// Dock preferences, kept apart from the app's own preferences.
@@ -169,7 +175,7 @@ final class UkishimaDockSettings: ObservableObject {
     }
     /// Where a display without a look of its own starts: the settings from
     /// before there were setups.
-    private let template: UkishimaDockDisplay
+    private var template: UkishimaDockDisplay
     private let legacyScreen: Int?
     /// The widget page each display shows now.
     @Published var widgetPage: [String: Int] = [:]
@@ -299,19 +305,10 @@ final class UkishimaDockSettings: ObservableObject {
 
     /// The widgets Ukishima brings, by category, in the order the gallery shows them.
     static let builtInWidgets: [(id: String, title: String, category: String)] = [
-        ("clock", "Uhr", "Uhr"), ("clock.minimal", "Minimaluhr", "Uhr"), ("clock.matrix", "Matrixuhr", "Uhr"),
-        ("clock.segment", "Neon-Segmentuhr", "Uhr"), ("flipclock", "Klappuhr", "Uhr"),
-        ("analogclock", "Analoguhr minimal", "Uhr"), ("analogclock.modern", "Analoguhr modern", "Uhr"),
-        ("analogclock.classic", "Analoguhr klassisch", "Uhr"),
         ("date", "Datum", "Kalender"), ("agenda", "Nächster Termin", "Kalender"),
         ("upcoming", "Anstehend", "Kalender"), ("events", "Nur Termine", "Kalender"), ("daybrowser", "Tag zum Blättern", "Kalender"),
         ("month", "Woche und Termine", "Kalender"), ("minimonth", "Monatskalender", "Kalender"),
         ("monthdots", "Monatsfortschritt", "Kalender"), ("year", "Jahresfortschritt", "Kalender"),
-        ("weather", "Wetter", "Wetter"), ("weather.forecast", "Vorhersage", "Wetter"),
-        ("weather.details", "Wetterdetails", "Wetter"), ("weather.sun", "Sonne und Regen", "Wetter"),
-        ("weather.horizon", "Horizont", "Wetter"), ("weather.temp", "Temperatur", "Wetter"),
-        ("weather.symbol", "Wetterlage", "Wetter"), ("weather.wind", "Wind", "Wetter"),
-        ("weather.humidity", "Luftfeuchte", "Wetter"),
         ("music", "Musik", "Musik"), ("music.vinyl", "Plattenspieler", "Musik"),
         ("music.tape", "Kassette", "Musik"), ("music.coverplayer", "Cover-Player", "Musik"),
         ("music.compact", "Kompakter Player", "Musik"), ("music.cover", "Albumcover", "Musik"),
@@ -444,6 +441,39 @@ final class UkishimaDockSettings: ObservableObject {
         if let style = widgetStyles[widget] { widgetStyles[copy] = style }
         if let width = widths[widget] { widths[copy] = width }
         return copy
+    }
+
+    /// 0.3: clocks and weather widgets became blueprints from Ichiba. Every dock
+    /// keeps them in place, with their looks and widths. Runs once; the old
+    /// settings stay beside the new ones as "backup-0.2.*".
+    func moveToBlueprints(_ map: [String: String]) {
+        let d = Self.defaults
+        guard !map.isEmpty, !d.bool(forKey: "blueprintsMoved") else { return }
+        for key in ["widgetPages", "widgets", "setups", "lastLook", "widgetStyles", "widths"] {
+            if let value = d.object(forKey: key) { d.set(value, forKey: "backup-0.2.\(key)") }
+        }
+        func rename(_ id: String) -> String {
+            let base = UkishimaWidgetID.base(id)
+            guard let target = map[base] else { return id }
+            return "web.\(target)" + id.dropFirst(base.count)
+        }
+        func renameKeys<Value>(_ values: [String: Value]) -> [String: Value] {
+            Dictionary(values.map { (rename($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        }
+        func move(_ look: UkishimaDockDisplay) -> UkishimaDockDisplay {
+            var look = look
+            look.widgetPages = look.widgetPages.map { $0.map(rename) }
+            look.widgetStyles = look.widgetStyles.map { renameKeys($0) }
+            look.widgetWidths = look.widgetWidths.map { renameKeys($0) }
+            return look
+        }
+        template = move(template)
+        d.set(template.widgetPages, forKey: "widgetPages")
+        setups = setups.mapValues { $0.mapValues(move) }
+        lastLook = lastLook.mapValues(move)
+        widgetStyles = renameKeys(widgetStyles)
+        widths = renameKeys(widths)
+        d.set(true, forKey: "blueprintsMoved")
     }
 
     /// Takes a widget and all its copies out of every dock of every setup.
@@ -830,6 +860,10 @@ final class UkishimaDockController: NSObject {
                 MainActor.assumeIsolated { UkishimaDockController.shared.apply() }
             }
         apply()
+        // Clocks and weather come as blueprints with Ukishima; the docks move over to them once.
+        UkishimaBlueprints.installBundled()
+        let installed = Set(UkishimaWidgetStore.shared.widgets.map(\.id))
+        UkishimaDockSettings.shared.moveToBlueprints(UkishimaBlueprints.replacements().filter { installed.contains($0.value) })
         IchibaAutoUpdate.shared.start()
         UkishimaDockBadges.shared.update(enabled: UkishimaDockSettings.shared.appBadges)
         // Apps installed before mini widgets existed bring theirs now.

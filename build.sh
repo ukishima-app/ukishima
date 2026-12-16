@@ -768,6 +768,11 @@ for lproj in Resources/FinderNewFileExtension/*.lproj(N); do
 done
 cp -R Resources/FinderNewFileTemplates "$STAGE/Contents/Resources/"
 [ -d Resources/Illustrations ] && cp -R Resources/Illustrations "$STAGE/Contents/Resources/"
+# The blueprint widgets (clocks, weather) come with the app, so the dock has them without the internet.
+mkdir -p "$STAGE/Contents/Resources/Blueprints"
+for blueprint in Widgets/*/blueprint.json(N); do
+    cp -R "${blueprint:h}" "$STAGE/Contents/Resources/Blueprints/"
+done
 cp CHANGELOG.md "$STAGE/Contents/Resources/CHANGELOG.md"
 for lproj in Resources/*.lproj(N); do
     cp -R "$lproj" "$STAGE/Contents/Resources/"

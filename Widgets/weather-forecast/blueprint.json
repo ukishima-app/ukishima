@@ -1,0 +1,316 @@
+{
+  "formatVersion": 1,
+  "layouts": [
+    {
+      "when": {
+        "vertical": true
+      },
+      "view": {
+        "column": [
+          {
+            "repeat": {
+              "items": "weather.hours",
+              "count": 2,
+              "item": {
+                "column": [
+                  {
+                    "text": "{item.time|hour}",
+                    "size": 0.13,
+                    "min": 9,
+                    "weight": "medium",
+                    "color": "secondary",
+                    "digits": true
+                  },
+                  {
+                    "symbol": "{item.symbol}",
+                    "size": 0.2,
+                    "min": 11,
+                    "color": "auto"
+                  },
+                  {
+                    "text": "{item.temperature|deg}",
+                    "size": 0.17,
+                    "min": 11,
+                    "weight": "semibold",
+                    "digits": true
+                  }
+                ],
+                "spacing": 0.04,
+                "frame": "fill"
+              }
+            }
+          }
+        ],
+        "spacing": 0.08
+      }
+    },
+    {
+      "when": {
+        "width": "narrow",
+        "density": "compact"
+      },
+      "view": {
+        "row": [
+          {
+            "repeat": {
+              "items": "weather.hours",
+              "count": 3,
+              "item": {
+                "column": [
+                  {
+                    "text": "{item.time|hour}",
+                    "size": 0.16,
+                    "min": 9,
+                    "weight": "medium",
+                    "color": "secondary",
+                    "digits": true
+                  },
+                  {
+                    "row": [
+                      {
+                        "symbol": "{item.symbol}",
+                        "size": 0.2,
+                        "min": 11,
+                        "color": "auto"
+                      },
+                      {
+                        "text": "{item.temperature|deg}",
+                        "size": 0.22,
+                        "min": 12,
+                        "weight": "semibold",
+                        "digits": true
+                      }
+                    ],
+                    "spacing": 0.04
+                  }
+                ],
+                "spacing": 0.02,
+                "frame": "fill"
+              }
+            }
+          }
+        ],
+        "spacing": 0.1,
+        "padding": "inset"
+      }
+    },
+    {
+      "when": {
+        "width": "narrow"
+      },
+      "view": {
+        "row": [
+          {
+            "repeat": {
+              "items": "weather.hours",
+              "count": 3,
+              "item": {
+                "column": [
+                  {
+                    "text": "{item.time|hour}",
+                    "size": 0.13,
+                    "min": 9,
+                    "weight": "medium",
+                    "color": "secondary",
+                    "digits": true
+                  },
+                  {
+                    "symbol": "{item.symbol}",
+                    "size": 0.2,
+                    "min": 11,
+                    "color": "auto"
+                  },
+                  {
+                    "text": "{item.temperature|deg}",
+                    "size": 0.17,
+                    "min": 11,
+                    "weight": "semibold",
+                    "digits": true
+                  }
+                ],
+                "spacing": 0.04,
+                "frame": "fill"
+              }
+            }
+          }
+        ],
+        "spacing": 0.14,
+        "padding": "inset"
+      }
+    },
+    {
+      "when": {
+        "density": "compact"
+      },
+      "view": {
+        "row": [
+          {
+            "column": [
+              {
+                "if": {
+                  "density": "regular+"
+                },
+                "then": {
+                  "text": "{weather.place}",
+                  "size": 0.15,
+                  "min": 10,
+                  "weight": "semibold"
+                }
+              },
+              {
+                "text": "{weather.temperature|deg}",
+                "size": 0.4,
+                "weight": "semibold",
+                "digits": true
+              },
+              {
+                "if": {
+                  "density": "regular+"
+                },
+                "then": {
+                  "text": "↑{weather.high|deg} ↓{weather.low|deg}",
+                  "size": 0.13,
+                  "min": 9,
+                  "weight": "medium",
+                  "color": "secondary",
+                  "digits": true
+                }
+              }
+            ],
+            "spacing": 0,
+            "align": "leading"
+          },
+          {
+            "divider": {}
+          },
+          {
+            "repeat": {
+              "items": "weather.hours",
+              "count": {
+                "normal": 3,
+                "wide": 5
+              },
+              "item": {
+                "column": [
+                  {
+                    "text": "{item.time|hour}",
+                    "size": 0.16,
+                    "min": 9,
+                    "weight": "medium",
+                    "color": "secondary",
+                    "digits": true
+                  },
+                  {
+                    "row": [
+                      {
+                        "symbol": "{item.symbol}",
+                        "size": 0.2,
+                        "min": 11,
+                        "color": "auto"
+                      },
+                      {
+                        "text": "{item.temperature|deg}",
+                        "size": 0.22,
+                        "min": 12,
+                        "weight": "semibold",
+                        "digits": true
+                      }
+                    ],
+                    "spacing": 0.04
+                  }
+                ],
+                "spacing": 0.02,
+                "frame": "fill"
+              }
+            }
+          }
+        ],
+        "spacing": 0.12,
+        "padding": "inset"
+      }
+    },
+    {
+      "view": {
+        "row": [
+          {
+            "column": [
+              {
+                "if": {
+                  "density": "regular+"
+                },
+                "then": {
+                  "text": "{weather.place}",
+                  "size": 0.15,
+                  "min": 10,
+                  "weight": "semibold"
+                }
+              },
+              {
+                "text": "{weather.temperature|deg}",
+                "size": 0.4,
+                "weight": "semibold",
+                "digits": true
+              },
+              {
+                "if": {
+                  "density": "regular+"
+                },
+                "then": {
+                  "text": "↑{weather.high|deg} ↓{weather.low|deg}",
+                  "size": 0.13,
+                  "min": 9,
+                  "weight": "medium",
+                  "color": "secondary",
+                  "digits": true
+                }
+              }
+            ],
+            "spacing": 0,
+            "align": "leading"
+          },
+          {
+            "divider": {}
+          },
+          {
+            "repeat": {
+              "items": "weather.hours",
+              "count": {
+                "normal": 4,
+                "wide": 6
+              },
+              "item": {
+                "column": [
+                  {
+                    "text": "{item.time|hour}",
+                    "size": 0.13,
+                    "min": 9,
+                    "weight": "medium",
+                    "color": "secondary",
+                    "digits": true
+                  },
+                  {
+                    "symbol": "{item.symbol}",
+                    "size": 0.2,
+                    "min": 11,
+                    "color": "auto"
+                  },
+                  {
+                    "text": "{item.temperature|deg}",
+                    "size": 0.17,
+                    "min": 11,
+                    "weight": "semibold",
+                    "digits": true
+                  }
+                ],
+                "spacing": 0.04,
+                "frame": "fill"
+              }
+            }
+          }
+        ],
+        "spacing": 0.14,
+        "padding": "inset"
+      }
+    }
+  ]
+}

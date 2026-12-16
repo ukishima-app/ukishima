@@ -1,0 +1,27 @@
+{
+  "id": "de.jblab.widgets.weather.wind",
+  "name": "Wind",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.3.0",
+  "builtIn": "weather.wind",
+  "data": [
+    "weather"
+  ],
+  "dockWidths": [
+    56,
+    56,
+    56
+  ],
+  "dockHeight": 1,
+  "tintable": false,
+  "tap": "forecast",
+  "category": "Wetter",
+  "description": "Die Windgeschwindigkeit in km/h. Für Orte in Deutschland vom Deutschen Wetterdienst, sonst von Open-Meteo.",
+  "preview": [
+    "Wind",
+    "14",
+    "km/h"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

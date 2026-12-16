@@ -1,0 +1,27 @@
+{
+  "id": "de.jblab.widgets.weather.temp",
+  "name": "Temperatur",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.3.0",
+  "builtIn": "weather.temp",
+  "data": [
+    "weather"
+  ],
+  "dockWidths": [
+    56,
+    56,
+    56
+  ],
+  "dockHeight": 1,
+  "tintable": true,
+  "tap": "forecast",
+  "category": "Wetter",
+  "description": "Nur die Temperatur, auf einer quadratischen Kachel. Für Orte in Deutschland vom Deutschen Wetterdienst, sonst von Open-Meteo.",
+  "preview": [
+    "Temperatur",
+    "12°",
+    "jetzt"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

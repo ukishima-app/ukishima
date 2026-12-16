@@ -1,0 +1,27 @@
+{
+  "id": "de.jblab.widgets.weather.details",
+  "name": "Wetterdetails",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.3.0",
+  "builtIn": "weather.details",
+  "data": [
+    "weather"
+  ],
+  "dockWidths": [
+    150,
+    260,
+    330
+  ],
+  "dockHeight": 2.4,
+  "tintable": false,
+  "tap": "forecast",
+  "category": "Wetter",
+  "description": "Gefühlte Temperatur, Luftfeuchte und Wind. Für Orte in Deutschland vom Deutschen Wetterdienst, sonst von Open-Meteo.",
+  "preview": [
+    "Details",
+    "12°",
+    "Gefühlt 10°"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

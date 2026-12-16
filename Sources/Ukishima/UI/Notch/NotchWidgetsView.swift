@@ -114,7 +114,7 @@ struct NotchWidgetsView: View {
         if let card = UkishimaNotchOverview.card(id) {
             cardView(id)
                 .frame(width: (card.width * scale).rounded(), height: height)
-        } else if id.hasPrefix("web."), let widget = store.widgets.first(where: { "web.\($0.id)" == id }) {
+        } else if id.hasPrefix("web."), let widget = store.widgets.first(where: { "web.\($0.id)" == id && !$0.manifest.isBlueprint }) {
             UkishimaWidgetWebView(widget: widget)
                 .id("\(widget.id)|\(widget.manifest.version ?? "")|\(store.settingsRevision)")
                 .background(UkishimaCardStyle.fill)

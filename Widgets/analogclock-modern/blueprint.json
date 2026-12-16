@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "layouts": [
+    {
+      "view": {
+        "clock": {
+          "face": "analog",
+          "dial": "modern"
+        }
+      }
+    }
+  ]
+}

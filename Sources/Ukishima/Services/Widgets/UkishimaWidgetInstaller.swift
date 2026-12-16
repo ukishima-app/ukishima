@@ -94,6 +94,9 @@ enum UkishimaWidgetInstaller {
         guard isValidID(manifest.id) else {
             throw InstallError(message: "Die ID „\(manifest.id)“ ist ungültig. Erlaubt sind Buchstaben, Ziffern, Punkt, Bindestrich und Unterstrich.")
         }
+        guard manifest.fitsThisVersion else {
+            throw InstallError(message: "„\(manifest.name)“ braucht Ukishima \(manifest.minAppVersion ?? "") oder neuer.")
+        }
         let entry = root.appendingPathComponent(manifest.entryFile).standardizedFileURL
         guard entry.path.hasPrefix(root.standardizedFileURL.path + "/"),
               fileManager.fileExists(atPath: entry.path) else {
@@ -168,6 +171,12 @@ enum UkishimaWidgetInstaller {
 
     /// Plain-language lines for every permission, so the user knows what they allow.
     nonisolated static func permissionLines(for manifest: UkishimaWidgetManifest) -> [String] {
+        // A blueprint has no code and no network: it only shows what Ukishima gives it.
+        if manifest.isBlueprint {
+            let names = ["weather": "das Wetter für deinen Ort anzeigen", "time": "die Uhrzeit anzeigen"]
+            let lines = (manifest.data ?? []).map { names[$0] ?? "„\($0)“ anzeigen (kennt dieses Ukishima noch nicht)" }
+            return lines.isEmpty ? ["nur sich selbst zeigen"] : lines
+        }
         var lines = ["eigene Einstellungen speichern"]
         for permission in manifest.permissions ?? [] {
             switch permission {

@@ -1,0 +1,12 @@
+{
+  "formatVersion": 1,
+  "layouts": [
+    {
+      "view": {
+        "symbol": "{weather.symbol}",
+        "size": 0.46,
+        "color": "auto"
+      }
+    }
+  ]
+}

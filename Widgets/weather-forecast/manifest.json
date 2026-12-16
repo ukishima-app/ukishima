@@ -1,0 +1,27 @@
+{
+  "id": "de.jblab.widgets.weather.forecast",
+  "name": "Vorhersage",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.3.0",
+  "builtIn": "weather.forecast",
+  "data": [
+    "weather"
+  ],
+  "dockWidths": [
+    150,
+    260,
+    360
+  ],
+  "dockHeight": 2.4,
+  "tintable": true,
+  "tap": "forecast",
+  "category": "Wetter",
+  "description": "Das Wetter jetzt und die nächsten Stunden; je breiter, desto mehr Stunden. Für Orte in Deutschland vom Deutschen Wetterdienst, sonst von Open-Meteo.",
+  "preview": [
+    "Vorhersage",
+    "12°",
+    "14 · 15 · 16 Uhr"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

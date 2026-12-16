@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "layouts": [
+    {
+      "view": {
+        "figure": {
+          "symbol": "humidity",
+          "value": "{weather.humidity|percent}"
+        }
+      }
+    }
+  ]
+}

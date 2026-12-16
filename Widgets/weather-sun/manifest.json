@@ -1,0 +1,27 @@
+{
+  "id": "de.jblab.widgets.weather.sun",
+  "name": "Sonne und Regen",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.3.0",
+  "builtIn": "weather.sun",
+  "data": [
+    "weather"
+  ],
+  "dockWidths": [
+    140,
+    240,
+    300
+  ],
+  "dockHeight": 2.4,
+  "tintable": false,
+  "tap": "forecast",
+  "category": "Wetter",
+  "description": "Sonnenaufgang, Sonnenuntergang und die Regenwahrscheinlichkeit heute. Für Orte in Deutschland vom Deutschen Wetterdienst, sonst von Open-Meteo.",
+  "preview": [
+    "Sonne",
+    "08:14",
+    "Regen 20 %"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

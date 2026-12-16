@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.flipclock",
+  "name": "Klappuhr",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.3.0",
+  "builtIn": "flipclock",
+  "data": [
+    "time"
+  ],
+  "dockWidths": [
+    104,
+    120,
+    150
+  ],
+  "dockHeight": 1.7,
+  "category": "Uhr",
+  "description": "Die Uhrzeit auf Klappziffern.",
+  "preview": [
+    "Uhr",
+    "14:05",
+    "Klappen"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

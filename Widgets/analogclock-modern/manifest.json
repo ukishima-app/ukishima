@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.analogclock.modern",
+  "name": "Analoguhr modern",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.3.0",
+  "builtIn": "analogclock.modern",
+  "data": [
+    "time"
+  ],
+  "dockWidths": [
+    56,
+    56,
+    56
+  ],
+  "dockHeight": 1,
+  "category": "Uhr",
+  "description": "Eine moderne Analoguhr.",
+  "preview": [
+    "Uhr",
+    "Zeiger",
+    "modern"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

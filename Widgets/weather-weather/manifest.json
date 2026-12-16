@@ -1,0 +1,27 @@
+{
+  "id": "de.jblab.widgets.weather",
+  "name": "Wetter",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.3.0",
+  "builtIn": "weather",
+  "data": [
+    "weather"
+  ],
+  "dockWidths": [
+    96,
+    170,
+    250
+  ],
+  "dockHeight": 1,
+  "tintable": true,
+  "tap": "forecast",
+  "category": "Wetter",
+  "description": "Temperatur und Wetterlage, breiter auch mit Ort, Höchst- und Tiefstwert und dem Wetter in Worten. Für Orte in Deutschland vom Deutschen Wetterdienst, sonst von Open-Meteo.",
+  "preview": [
+    "Wetter",
+    "12°",
+    "Teils bewölkt"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

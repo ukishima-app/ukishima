@@ -110,6 +110,107 @@ The mini widget appears among the widgets under "Apps" and goes into the dock or
 
 An app has the same limits and the same host API as a widget: only its own folder, the network only to its `network:` hosts, and data only through `host.storage`, with up to 1 MB per value. `sizes` and `places` do not apply. Apps are kept in `~/Library/Application Support/Ukishima/Apps/`.
 
+## Blueprint widgets
+
+A blueprint widget is a `.jbwidget` package like any other, with `"kind": "blueprint"`
+in its manifest and a `blueprint.json` beside it. Ukishima draws it natively with
+its own building blocks and data services. It is installed, updated and removed
+through Ichiba, apart from Ukishima itself.
+
+### manifest.json
+
+```json
+{
+  "id": "de.jblab.widgets.weather.forecast",
+  "name": "Vorhersage",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "data": ["weather"],
+  "dockWidths": [150, 260, 360],
+  "dockHeight": 2.4,
+  "tintable": true,
+  "category": "Wetter",
+  "description": "…",
+  "preview": ["Vorhersage", "12°", "14 · 15 · 16 Uhr"],
+  "changes": "…"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `kind` | `"blueprint"` |
+| `data` | Data services the widget reads: `weather`, `time` |
+| `dockWidths` | Width in the dock for narrow, normal and wide, in points at an icon size of 56 |
+| `dockHeight` | Height in a vertical dock as a multiple of the icon size, 1 by default |
+| `tintable` | Offers "colour of the sky" in the widget's style (weather) |
+| `tap` | What a click does: `"forecast"` opens the weather forecast in the browser |
+| `minAppVersion` | The oldest Ukishima that can show it; older versions skip it |
+| `builtIn` | The widget Ukishima brought itself before; docks move over to the blueprint |
+
+Settings that belong to a data service (the weather's place) are set once for all widgets.
+
+### blueprint.json
+
+```json
+{
+  "layouts": [
+    { "when": { "vertical": true }, "view": { … } },
+    { "when": { "width": "narrow" }, "view": { … } },
+    { "when": { "density": "compact" }, "view": { … } },
+    { "view": { … } }
+  ]
+}
+```
+
+`formatVersion` is 1. The first layout whose `when` matches is drawn; all its conditions must hold. `when` can test `vertical` (true or
+false), `width` (`narrow`, `normal`, `wide`, or a list of them) and `density`
+(`compact`, `regular`, `roomy`, `large`, or a list; `"regular+"` means regular and larger).
+
+### Building blocks
+
+Sizes are fractions of the dock's icon size, like the built-in widgets; `min` is the
+smallest size in points.
+
+| Block | Keys |
+|---|---|
+| `row` | list of blocks; `spacing`, `align` (`top`, `center`, `bottom`), `padding` (`"inset"` or a fraction) |
+| `column` | list of blocks; `spacing`, `align` (`leading`, `center`, `trailing`) |
+| `text` | template; `size`, `min`, `weight` (`regular`, `medium`, `semibold`, `bold`), `color` (`ink`, `secondary`, `accent`), `digits` (tabular figures) |
+| `symbol` | an SF Symbol name or a template; `size`, `min`, `color` (`auto` follows the widget's symbol style) |
+| `figure` | a symbol over a value: `symbol`, `value` |
+| `spacer` | fills the room left |
+| `divider` | the thin line between the weather now and its details |
+| `repeat` | a list from the data: `items`, `count` (number or one per width), `item` (a block using `{item.…}`) |
+| `if` | draws `then` when the condition holds, otherwise `else`; the condition is a `when` object or a template that must not be empty |
+| `clock` | a native clock, as the whole view: `face` (`standard`, `minimal`, `matrix`, `segment`, `flip`, `analog`), `dial` (`minimal`, `modern`, `classic`) |
+| `sky` | the sky of the moment with the sun on its arc, as the whole view: `{}` |
+
+`spacer` and `divider` take an empty object: `{"spacer": {}}`. A `count` per width
+takes `normal` for a width it does not name.
+
+A blueprint has no code and no network: it only shows what Ukishima gives it. Ukishima
+draws at most 400 blocks, 12 levels deep. A block it does not know makes it draw its
+`builtIn` widget instead, or a placeholder. `publish.py` checks every blueprint before
+it goes into the catalog.
+
+Every block also takes `frame` (`"fill"` to share the row's width equally).
+
+### Templates
+
+`{service.key|format}`. Formats: `deg` (12°), `percent` (72 %), `round`, `time` (08:14),
+`hour` (14), `kmh` (14 km/h).
+
+#### weather
+
+`place`, `temperature`, `feelsLike`, `humidity`, `wind`, `high`, `low`, `text`,
+`symbol` (SF Symbol for the conditions, day or night), `sunrise`, `sunset`,
+`rainChance` (empty when unknown), `daylight` (`Tag` or `Nacht`), and `hours`, a list
+with `time`, `temperature`, `symbol`.
+
+#### time
+
+`hour`, `minute`, `second`, `date`.
+
 ## Updates
 
 Ukishima checks the catalog 20 seconds after launch and every 4 hours. Every installed widget and app is compared on its own: when the catalog has a higher `version`, that one package is downloaded, checked and installed, the others stay as they are. An update that asks for other permissions waits in Ichiba until it is confirmed. Automatic updates can be turned off for everything in the dock settings, or for one widget or app on its Ichiba page.

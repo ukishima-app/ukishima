@@ -213,7 +213,9 @@ enum UkishimaWidgetCatalog {
         var isWeb: Bool { id.hasPrefix("web.") }
         /// An app's mini widget. It counts with Ukishima's own, so Ichiba lists it too.
         var isApp: Bool { isWeb && id.hasSuffix(".mini") }
-        var listed: Bool { !isWeb || isApp }
+        /// A blueprint from Ichiba: it takes the place of Ukishima's own clocks and weather widgets.
+        var isBlueprint: Bool { UkishimaBlueprints.widget(for: id) != nil }
+        var listed: Bool { !isWeb || isApp || isBlueprint }
     }
 
     /// Every widget in a dock of the connected displays, by its gallery id.
@@ -509,13 +511,14 @@ struct UkishimaWidgetEditor: View {
     private var ownLook: Bool { settings.hasOwnLook(id, on: display) }
     private var multipleScreens: Bool { NSScreen.screens.count > 1 }
     private var look: UkishimaDockDisplay { settings.display(display) }
-    private var isWeb: Bool { id.hasPrefix("web.") }
+    /// A web widget draws itself; a blueprint takes colours and options like Ukishima's own widgets.
+    private var isWeb: Bool { id.hasPrefix("web.") && UkishimaBlueprints.widget(for: id) == nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(UkishimaWidgetCatalog.title(id)).font(.title2.bold())
-                if let text = UkishimaBuiltInWidgets.descriptions[UkishimaWidgetID.base(id)] {
+                if let text = UkishimaBuiltInWidgets.descriptions[UkishimaWidgetID.kind(id)] {
                     Text(text).font(.callout).foregroundStyle(.secondary)
                 }
             }

@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.clock.matrix",
+  "name": "Matrixuhr",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.3.0",
+  "builtIn": "clock.matrix",
+  "data": [
+    "time"
+  ],
+  "dockWidths": [
+    80,
+    150,
+    210
+  ],
+  "dockHeight": 1.15,
+  "category": "Uhr",
+  "description": "Die Uhrzeit aus Leuchtpunkten.",
+  "preview": [
+    "Uhr",
+    "14:05",
+    "Matrix"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

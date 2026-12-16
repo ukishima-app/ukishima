@@ -1,0 +1,232 @@
+{
+  "formatVersion": 1,
+  "layouts": [
+    {
+      "when": {
+        "vertical": true
+      },
+      "view": {
+        "column": [
+          {
+            "column": [
+              {
+                "row": [
+                  {
+                    "symbol": "sunrise.fill",
+                    "size": 0.17,
+                    "min": 11,
+                    "color": "auto"
+                  },
+                  {
+                    "text": "{weather.sunrise|time}",
+                    "size": 0.17,
+                    "min": 11,
+                    "weight": "semibold",
+                    "digits": true
+                  }
+                ],
+                "spacing": 0.1
+              },
+              {
+                "row": [
+                  {
+                    "symbol": "sunset.fill",
+                    "size": 0.17,
+                    "min": 11,
+                    "color": "auto"
+                  },
+                  {
+                    "text": "{weather.sunset|time}",
+                    "size": 0.17,
+                    "min": 11,
+                    "weight": "semibold",
+                    "digits": true
+                  }
+                ],
+                "spacing": 0.1
+              }
+            ],
+            "spacing": 0.06,
+            "align": "leading",
+            "frame": "fill"
+          },
+          {
+            "if": "{weather.rainChance}",
+            "then": {
+              "figure": {
+                "symbol": "cloud.rain",
+                "value": "{weather.rainChance|percent}"
+              },
+              "frame": "fill"
+            }
+          }
+        ],
+        "spacing": 0.08
+      }
+    },
+    {
+      "when": {
+        "width": "narrow"
+      },
+      "view": {
+        "row": [
+          {
+            "column": [
+              {
+                "row": [
+                  {
+                    "symbol": "sunrise.fill",
+                    "size": 0.17,
+                    "min": 11,
+                    "color": "auto"
+                  },
+                  {
+                    "text": "{weather.sunrise|time}",
+                    "size": 0.17,
+                    "min": 11,
+                    "weight": "semibold",
+                    "digits": true
+                  }
+                ],
+                "spacing": 0.1
+              },
+              {
+                "row": [
+                  {
+                    "symbol": "sunset.fill",
+                    "size": 0.17,
+                    "min": 11,
+                    "color": "auto"
+                  },
+                  {
+                    "text": "{weather.sunset|time}",
+                    "size": 0.17,
+                    "min": 11,
+                    "weight": "semibold",
+                    "digits": true
+                  }
+                ],
+                "spacing": 0.1
+              }
+            ],
+            "spacing": 0.06,
+            "align": "leading",
+            "frame": "fill"
+          },
+          {
+            "if": "{weather.rainChance}",
+            "then": {
+              "figure": {
+                "symbol": "cloud.rain",
+                "value": "{weather.rainChance|percent}"
+              },
+              "frame": "fill"
+            }
+          }
+        ],
+        "spacing": 0.14,
+        "padding": "inset"
+      }
+    },
+    {
+      "view": {
+        "row": [
+          {
+            "column": [
+              {
+                "if": {
+                  "density": "regular+"
+                },
+                "then": {
+                  "text": "{weather.place}",
+                  "size": 0.15,
+                  "min": 10,
+                  "weight": "semibold"
+                }
+              },
+              {
+                "text": "{weather.temperature|deg}",
+                "size": 0.4,
+                "weight": "semibold",
+                "digits": true
+              },
+              {
+                "if": {
+                  "density": "regular+"
+                },
+                "then": {
+                  "text": "↑{weather.high|deg} ↓{weather.low|deg}",
+                  "size": 0.13,
+                  "min": 9,
+                  "weight": "medium",
+                  "color": "secondary",
+                  "digits": true
+                }
+              }
+            ],
+            "spacing": 0,
+            "align": "leading"
+          },
+          {
+            "divider": {}
+          },
+          {
+            "column": [
+              {
+                "row": [
+                  {
+                    "symbol": "sunrise.fill",
+                    "size": 0.17,
+                    "min": 11,
+                    "color": "auto"
+                  },
+                  {
+                    "text": "{weather.sunrise|time}",
+                    "size": 0.17,
+                    "min": 11,
+                    "weight": "semibold",
+                    "digits": true
+                  }
+                ],
+                "spacing": 0.1
+              },
+              {
+                "row": [
+                  {
+                    "symbol": "sunset.fill",
+                    "size": 0.17,
+                    "min": 11,
+                    "color": "auto"
+                  },
+                  {
+                    "text": "{weather.sunset|time}",
+                    "size": 0.17,
+                    "min": 11,
+                    "weight": "semibold",
+                    "digits": true
+                  }
+                ],
+                "spacing": 0.1
+              }
+            ],
+            "spacing": 0.06,
+            "align": "leading",
+            "frame": "fill"
+          },
+          {
+            "if": "{weather.rainChance}",
+            "then": {
+              "figure": {
+                "symbol": "cloud.rain",
+                "value": "{weather.rainChance|percent}"
+              },
+              "frame": "fill"
+            }
+          }
+        ],
+        "spacing": 0.14,
+        "padding": "inset"
+      }
+    }
+  ]
+}
