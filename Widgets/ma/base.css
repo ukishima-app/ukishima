@@ -1,0 +1,33 @@
+:root{
+  --bg:#FBF7F0;--surface:#FFFFFF;--ink:#1F1B16;--muted:#6B6259;--line:#E4DCCF;
+  --shu:#C0392B;--shu-text:#B03225;--on-shu:#FBF7F0;--soft:rgba(31,27,22,.06);--soft2:rgba(31,27,22,.1);
+  --mincho:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+  --ease:cubic-bezier(.23,1,.32,1);
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#151311;--surface:#1D1A17;--ink:#F2EDE4;--muted:#A79E92;--line:#2F2A24;
+  --shu-text:#E9776A;--soft:rgba(242,237,228,.07);--soft2:rgba(242,237,228,.12);
+}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+  font:14px/1.45 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:default}
+.btn{height:32px;padding:0 16px;border:1px solid var(--line);border-radius:999px;font-size:13px;font-weight:500;
+  background:transparent;transition:transform 140ms var(--ease),border-color 160ms ease,background-color 160ms ease,color 160ms ease;white-space:nowrap}
+@media (hover:hover){.btn:hover{border-color:var(--muted)}}
+.btn.danger{border-color:var(--shu-text);color:var(--shu-text)}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.btn.accent{background:var(--shu);color:var(--on-shu)}
+.btn.on{background:transparent;box-shadow:inset 0 0 0 1.5px var(--ink)}
+.icon{width:32px;height:32px;padding:0;display:inline-grid;place-items:center}
+.icon svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:2px solid var(--shu-text);outline-offset:2px}
+.muted{color:var(--muted)}
+.mincho{font-family:var(--mincho);font-weight:400}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+[hidden]{display:none!important}
+.hanko{width:26px;height:26px;border-radius:6px;border:1px solid var(--shu-text);color:var(--shu-text);display:inline-grid;place-items:center;
+  font-family:var(--mincho);font-size:15px;line-height:1;flex:none}
+.appicon{width:28px;height:28px;flex:none;display:block}

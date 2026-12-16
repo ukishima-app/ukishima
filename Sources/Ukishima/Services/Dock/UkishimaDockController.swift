@@ -139,7 +139,7 @@ enum UkishimaWidgetID {
 @MainActor
 final class UkishimaDockSettings: ObservableObject {
     static let shared = UkishimaDockSettings()
-    static let defaults = UserDefaults(suiteName: "de.jblab.ukishima.dock") ?? .standard
+    nonisolated static let defaults = UserDefaults(suiteName: "de.jblab.ukishima.dock") ?? .standard
     static let defaultPinned = ["com.apple.finder", "com.apple.Safari", "com.apple.mail",
                                 "com.apple.Notes", "com.apple.Terminal"]
 
@@ -207,6 +207,19 @@ final class UkishimaDockSettings: ObservableObject {
     func appsAreOn(_ display: String) -> Bool { appsOn[display] ?? false }
 
     func toggleApps(_ display: String) { appsOn[display] = !appsAreOn(display) }
+    /// A key in every dock that opens Ichiba; a right click lists the installed apps.
+    @Published var ichibaKey: Bool {
+        didSet { Self.defaults.set(ichibaKey, forKey: "ichibaKey") }
+    }
+
+    /// Numbers on app icons, such as unread messages, as in the macOS dock.
+    @Published var appBadges: Bool {
+        didSet {
+            Self.defaults.set(appBadges, forKey: "appBadges")
+            UkishimaDockBadges.shared.update(enabled: appBadges)
+        }
+    }
+
     /// Keys for the app in front on the left of the toolbar, as on a touch strip.
     @Published var toolbarAppKeys: Bool {
         didSet { Self.defaults.set(toolbarAppKeys, forKey: "toolbarAppKeys") }
@@ -322,6 +335,8 @@ final class UkishimaDockSettings: ObservableObject {
         toolbarOn = d.dictionary(forKey: "toolbarOn") as? [String: Bool] ?? [:]
         appsOn = d.dictionary(forKey: "appsOn") as? [String: Bool] ?? [:]
         toolbarAppKeys = d.object(forKey: "toolbarAppKeys") as? Bool ?? true
+        ichibaKey = d.object(forKey: "ichibaKey") as? Bool ?? true
+        appBadges = d.object(forKey: "appBadges") as? Bool ?? true
         widgetStyles = d.data(forKey: "widgetStyles")
             .flatMap { try? JSONDecoder().decode([String: UkishimaWidgetStyle].self, from: $0) } ?? [:]
         template = UkishimaDockDisplay(
@@ -709,6 +724,40 @@ enum UkishimaSystemDock {
                          forKey: savedDelay)
         }
         apply(autohide: true, delay: hiddenDelay)
+        startGuard()
+    }
+
+    nonisolated(unsafe) private static var guardStarted = false
+
+    /// A small process apart from Ukishima. When Ukishima is gone, whether it
+    /// quit, crashed or was forced to quit, and the system dock is still hidden,
+    /// it puts back the choices from before and restarts the system dock.
+    private static func startGuard() {
+        guard !guardStarted else { return }
+        let defaults = UkishimaDockSettings.defaults
+        guard let before = defaults.object(forKey: savedAutohide) as? Bool else { return }
+        let delayBefore = defaults.object(forKey: savedDelay) as? Double ?? noDelay
+        guardStarted = true
+        let script = """
+            while kill -0 "$1" 2>/dev/null; do sleep 2; done
+            case "$(defaults read com.apple.dock autohide-delay 2>/dev/null)" in
+              1000|1000.0) ;;
+              *) exit 0 ;;
+            esac
+            defaults write com.apple.dock autohide -bool "$2"
+            if [ "$3" = "none" ]; then defaults delete com.apple.dock autohide-delay
+            else defaults write com.apple.dock autohide-delay -float "$3"; fi
+            killall Dock
+            """
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", script, "ukishima-dock-guard",
+                             String(ProcessInfo.processInfo.processIdentifier),
+                             before ? "true" : "false",
+                             delayBefore == noDelay ? "none" : String(delayBefore)]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try? process.run()
     }
 
     static func restore() {
@@ -782,6 +831,9 @@ final class UkishimaDockController: NSObject {
             }
         apply()
         IchibaAutoUpdate.shared.start()
+        UkishimaDockBadges.shared.update(enabled: UkishimaDockSettings.shared.appBadges)
+        // Apps installed before mini widgets existed bring theirs now.
+        DispatchQueue.main.async { UkishimaWebAppWindows.shared.placeMiniWidgets() }
     }
 
     /// The displays that get a dock now, in this setup.

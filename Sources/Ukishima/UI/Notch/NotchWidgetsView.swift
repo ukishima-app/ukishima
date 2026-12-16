@@ -227,6 +227,9 @@ private struct UkishimaOverviewEditTile<Content: View>: View {
 final class UkishimaWidgetWKWebView: WKWebView {
     var menuItems: (@MainActor () -> [NSMenuItem])?
 
+    /// The dock and the notch never become the key window, so the first click has to count.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         if let menuItems {
             menu.removeAllItems()

@@ -52,7 +52,13 @@ final class IchibaAutoUpdate {
         await model.load()
         guard case .loaded = model.state else { return }
         var updated = false
-        for item in model.items(for: .installed) where item.status == .update && Self.isOn(for: item.id) {
+        // The installed list shows widgets or apps, so both are read.
+        var due: [IchibaItem] = []
+        for kind in [IchibaInstalledKind.widgets, .apps] {
+            model.installedKind = kind
+            due += model.items(for: .installed)
+        }
+        for item in due where item.status == .update && Self.isOn(for: item.id) {
             guard let installed = item.installed,
                   Set(installed.manifest.permissions ?? []) == Set(item.permissions) else { continue }
             await model.install(item)

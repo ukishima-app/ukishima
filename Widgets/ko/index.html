@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Kō</title>
+<link rel="stylesheet" href="base.css">
+<style>
+body{display:flex;flex-direction:column;min-height:100vh;padding:28px 36px;gap:24px;user-select:none;-webkit-user-select:none}
+header{display:flex;align-items:center;gap:12px}
+header .brand{display:flex;align-items:center;gap:10px;flex:1}
+header .brand b{font-size:15px}
+header .brand .mincho{font-size:18px}
+.stage{flex:1;display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:40px;align-items:center}
+@media (max-width:660px){.stage{grid-template-columns:1fr;justify-items:center;text-align:center}.nav{justify-content:center}}
+.wheel{width:100%;aspect-ratio:1;position:relative}
+.wheel svg{width:100%;height:100%;overflow:visible}
+.tick{stroke:var(--line);stroke-width:1.2;stroke-linecap:round;transition:stroke 160ms ease}
+.tick.sekki{stroke:var(--muted)}
+.tick.past{stroke:var(--muted);opacity:.55}
+.tick.now{stroke:var(--shu);stroke-width:2;opacity:1}
+.hit{stroke:transparent;stroke-width:9}
+.hit:hover + .tick{stroke:var(--ink)}
+.orbit{fill:none;stroke:var(--line);stroke-width:1}
+.sel-dot{fill:var(--ink)}
+.season{font-size:11px;fill:var(--muted);letter-spacing:.06em}
+.hub{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none}
+.hub .mincho{font-size:56px;line-height:1}
+.hub span{font-size:12px;color:var(--muted);margin-top:6px}
+.info{display:grid;gap:10px;align-content:center;min-width:0}
+.sekki{font-size:13px;color:var(--muted)}
+.sekki .mincho{color:var(--ink)}
+.kanji{font-size:clamp(44px,9vw,76px);line-height:1.1;letter-spacing:.04em;margin:6px 0 2px}
+.reading{font-size:14px;color:var(--muted);font-style:italic}
+.meaning{font-size:24px;font-weight:600;line-height:1.25;text-wrap:balance}
+.dates{font-size:14px;margin-top:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+@media (max-width:660px){.dates{justify-content:center}}
+.badge{height:24px;padding:0 10px;border-radius:999px;border:1px solid var(--shu-text);color:var(--shu-text);font-size:12px;font-weight:600;display:inline-flex;align-items:center}
+.nav{display:flex;gap:10px;margin-top:18px}
+.nav .btn{width:40px;height:40px}
+.btn:disabled{opacity:.35}
+.enter .tick{opacity:0;animation:tick 420ms var(--ease) forwards;animation-delay:calc(var(--i) * 5ms)}
+@keyframes tick{to{opacity:1}}
+.fade{animation:fade 220ms var(--ease)}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+footer{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><img class="appicon" src="icon.svg" alt=""><b>Kō</b><span class="muted">72 Jahreszeiten</span></div>
+  <span class="muted" id="pos"></span>
+</header>
+<div class="stage">
+  <div class="wheel">
+    <svg viewBox="-150 -150 300 300" id="svg" role="group" aria-label="Das Jahr in 72 Abschnitten"></svg>
+    <div class="hub"><div class="mincho" id="hubKanji"></div><span id="hubName"></span></div>
+  </div>
+  <div class="info" id="info" aria-live="polite">
+    <div class="sekki" id="sekki"></div>
+    <div class="kanji mincho" id="kanji"></div>
+    <div class="reading" id="reading"></div>
+    <div class="meaning" id="meaning"></div>
+    <div class="dates"><span id="dates"></span><span class="badge" id="badge" hidden>Jetzt</span><span class="muted" id="left"></span></div>
+    <div class="nav">
+      <button class="btn icon" id="prev" aria-label="Voriger Abschnitt" title="Voriger Abschnitt (←)"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
+      <button class="btn icon" id="today" aria-label="Heute" title="Heute (T)"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5"/><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/></svg></button>
+      <button class="btn icon" id="next" aria-label="Nächster Abschnitt" title="Nächster Abschnitt (→)"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+    </div>
+  </div>
+</div>
+<footer>Die Daten folgen dem alten japanischen Kalender und können sich je nach Jahr um einen Tag verschieben.</footer>
+<script src="data.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const DAY = 864e5;
+const fmtDay = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long' });
+
+const midnight = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+// The year of kō starts at Risshun, around 4 February.
+const koYear = d => (d < new Date(d.getFullYear(), 1, 4) ? d.getFullYear() - 1 : d.getFullYear());
+const start = (i, y) => { const [m, day] = KO[i]; return new Date(m === 1 ? y + 1 : y, m - 1, day); };
+const end = (i, y) => new Date((i === 71 ? start(0, y + 1) : start(i + 1, y)) - DAY);
+
+function current() {
+  const today = midnight(new Date()), y = koYear(today);
+  for (let i = 71; i >= 0; i--) if (start(i, y) <= today) return { i, y };
+  return { i: 0, y };
+}
+
+let now = current(), sel = { ...now };
+
+const polar = (r, a) => [r * Math.cos(a), r * Math.sin(a)];
+const angle = i => -Math.PI / 2 + (i / 72) * 2 * Math.PI;
+
+function buildWheel() {
+  const svg = $('svg');
+  let html = '<circle class="orbit" r="86"/>';
+  for (let i = 0; i < 72; i++) {
+    const a = angle(i + 0.5), sekki = i % 3 === 0;
+    const [x0, y0] = polar(sekki ? 92 : 96, a), [x1, y1] = polar(sekki ? 112 : 108, a);
+    const line = `x1="${x0.toFixed(2)}" y1="${y0.toFixed(2)}" x2="${x1.toFixed(2)}" y2="${y1.toFixed(2)}"`;
+    html += `<line class="hit" data-i="${i}" ${line}><title>${KO[i][4]}</title></line>`;
+    html += `<line class="tick${sekki ? ' sekki' : ''}" id="t${i}" style="--i:${i}" ${line}/>`;
+  }
+  SEASONS.forEach(([, name], q) => {
+    const [x, y] = polar(134, angle(q * 18 + 9));
+    html += `<text class="season" x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle">${name}</text>`;
+  });
+  html += `<circle class="sel-dot" id="selRing" r="2.5"/>`;
+  svg.innerHTML = html;
+  svg.querySelectorAll('.hit').forEach(p => p.addEventListener('click', () => {
+    sel = { i: +p.dataset.i, y: now.y };
+    render();
+  }));
+}
+
+function render() {
+  const [m, d, kanji, reading, german] = KO[sel.i];
+  const sekki = SEKKI[Math.floor(sel.i / 3)];
+  const season = SEASONS[Math.floor(sel.i / 18)];
+  const isNow = sel.i === now.i && sel.y === now.y;
+
+  for (let i = 0; i < 72; i++) {
+    const t = $('t' + i);
+    t.classList.toggle('now', i === now.i);
+    t.classList.toggle('past', i < now.i);
+  }
+  const [x, y] = polar(117, angle(sel.i + 0.5));
+  const ring = $('selRing'); ring.setAttribute('cx', x); ring.setAttribute('cy', y);
+  ring.style.display = isNow ? 'none' : '';
+
+  $('hubKanji').textContent = season[0];
+  $('hubName').textContent = season[1];
+  $('pos').textContent = `Abschnitt ${sel.i + 1} von 72`;
+  $('sekki').innerHTML = '';
+  const k = document.createElement('span'); k.className = 'mincho'; k.textContent = sekki[0];
+  $('sekki').append(k, ` ${sekki[1]} · ${sekki[2]}`);
+  $('kanji').textContent = kanji;
+  $('reading').textContent = reading;
+  $('meaning').textContent = german;
+  const s = start(sel.i, sel.y), e = end(sel.i, sel.y);
+  $('dates').textContent = `${fmtDay.format(s)} bis ${fmtDay.format(e)}`;
+  $('badge').hidden = !isNow;
+  const days = Math.round((e - midnight(new Date())) / DAY);
+  $('left').textContent = isNow ? (days === 0 ? 'letzter Tag' : days === 1 ? 'noch 1 Tag' : `noch ${days} Tage`) : '';
+  $('today').disabled = isNow;
+  const info = $('info'); info.classList.remove('fade'); void info.offsetWidth; info.classList.add('fade');
+}
+
+function step(n) {
+  let i = sel.i + n, y = sel.y;
+  if (i < 0) { i = 71; y--; } if (i > 71) { i = 0; y++; }
+  sel = { i, y }; render();
+}
+
+$('prev').onclick = () => step(-1);
+$('next').onclick = () => step(1);
+$('today').onclick = () => { now = current(); sel = { ...now }; render(); };
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') step(-1);
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') step(1);
+  if (e.key === 't' || e.key === 'T') $('today').click();
+});
+// At midnight the next section may begin.
+setInterval(() => { const c = current(); if (c.i !== now.i) { const follow = sel.i === now.i; now = c; if (follow) sel = { ...c }; render(); } }, 60000);
+
+$('svg').classList.add('enter');
+buildWheel(); render();
+setTimeout(() => $('svg').classList.remove('enter'), 900);
+</script>
+</body>
+</html>

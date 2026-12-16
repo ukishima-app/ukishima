@@ -16,11 +16,14 @@ final class IchibaWindowController: NSObject, NSWindowDelegate {
     /// Opens the window on `tab`; with `detail`, straight on that widget.
     func show(tab: IchibaTab = .widgets, detail: String? = nil) {
         UkishimaWidgetStore.shared.reload()
+        UkishimaWebAppWindows.shared.placeMiniWidgets()
         model.tab = tab
         // Plain opening starts on Ukishima's own widgets; a tab or a widget asked for wins.
         model.ukishimaCategory = tab == .widgets && detail == nil ? "" : nil
         model.query = ""
         model.path = detail.map { [$0] } ?? []
+        // A freshly installed app shows among the apps under "Installiert".
+        if let detail { model.installedKind = UkishimaWidgetStore.shared.apps.contains { $0.id == detail } ? .apps : .widgets }
         if window == nil {
             let host = NSHostingController(rootView: IchibaView(model: model))
             host.sizingOptions = []

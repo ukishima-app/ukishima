@@ -211,6 +211,9 @@ enum UkishimaWidgetCatalog {
         let category: String
         let description: String
         var isWeb: Bool { id.hasPrefix("web.") }
+        /// An app's mini widget. It counts with Ukishima's own, so Ichiba lists it too.
+        var isApp: Bool { isWeb && id.hasSuffix(".mini") }
+        var listed: Bool { !isWeb || isApp }
     }
 
     /// Every widget in a dock of the connected displays, by its gallery id.
@@ -242,7 +245,7 @@ enum UkishimaWidgetCatalog {
     /// Categories in the order the widgets bring them; with `includesWeb` off, only those of Ukishima's own.
     static func categories(includesWeb: Bool = true) -> [String] {
         var seen: [String] = []
-        for entry in entries where (includesWeb || !entry.isWeb) && !seen.contains(entry.category) { seen.append(entry.category) }
+        for entry in entries where (includesWeb || entry.listed) && !seen.contains(entry.category) { seen.append(entry.category) }
         return seen
     }
 
@@ -268,6 +271,8 @@ struct UkishimaWidgetGallery: View {
     var category: String? = nil
     /// Only widgets in use on one of the connected displays, as in Ichiba's "Installiert".
     var usedOnly = false
+    /// Off where apps are listed apart: their mini widgets stay out of this list.
+    var includesApps = true
     /// Ichiba adds and removes; adjusting happens in the dock's settings.
     var showsEdit = true
     @ObservedObject private var settings = UkishimaDockSettings.shared
@@ -280,8 +285,8 @@ struct UkishimaWidgetGallery: View {
         let needle = query.trimmingCharacters(in: .whitespaces)
         let used = usedOnly ? UkishimaWidgetCatalog.usedIDs : []
         return UkishimaWidgetCatalog.entries.filter { entry in
-            (!usedOnly || used.contains(entry.id))
-                && (includesWeb || !entry.isWeb)
+            (!usedOnly || used.contains(entry.id)) && (includesApps || !entry.isApp)
+                && (includesWeb || entry.listed)
                 && (shownCategory.isEmpty || entry.category == shownCategory)
                 && (needle.isEmpty || entry.title.localizedCaseInsensitiveContains(needle)
                     || entry.description.localizedCaseInsensitiveContains(needle))
@@ -299,7 +304,7 @@ struct UkishimaWidgetGallery: View {
                 }
             }
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12, alignment: .top)], spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 12, alignment: .top)], spacing: 12) {
                 ForEach(entries) { entry in
                     UkishimaWidgetCard(entry: entry, display: display, edit: edit, removable: usedOnly, showsEdit: showsEdit)
                 }
@@ -332,8 +337,13 @@ struct UkishimaWidgetCard: View {
     private var asksWhere: Bool { !showsEdit && !UkishimaDockSettings.isLayoutPiece(entry.id) }
     private var inNotch: Bool { overview.items.contains(entry.id) }
 
-    private func addToDock() {
-        withAnimation(.easeOut(duration: 0.2)) { settings.add(entry.id, on: display) }
+    private func addToDock(on target: String? = nil) {
+        withAnimation(.easeOut(duration: 0.2)) { settings.add(entry.id, on: target ?? display) }
+    }
+
+    /// The displays that show a dock; with more than one, Ichiba asks which.
+    private var dockScreens: [NSScreen] {
+        NSScreen.screens.filter { settings.display(of: $0).shown }
     }
 
     private func placedText(_ count: Int) -> String? {
@@ -347,21 +357,32 @@ struct UkishimaWidgetCard: View {
     private var placeChoice: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Wohin soll „\(entry.title)“?").font(.headline)
-            Button("Ins Dock") { addToDock(); choosing = false }
-                .buttonStyle(IchibaPillStyle(kind: .primary, width: 200))
+            if dockScreens.count > 1 {
+                ForEach(dockScreens, id: \.self) { screen in
+                    let id = UkishimaDockSettings.displayID(screen)
+                    Button("Dock auf \(UkishimaDockScreens.title(screen))") { addToDock(on: id); choosing = false }
+                        .buttonStyle(IchibaPillStyle(kind: .primary, width: 260))
+                }
+            } else {
+                Button("Ins Dock") { addToDock(on: dockScreens.first.map(UkishimaDockSettings.displayID)); choosing = false }
+                    .buttonStyle(IchibaPillStyle(kind: .primary, width: 260))
+            }
             Button(inNotch ? "Schon in der Notch" : "In die Notch-Übersicht") {
                 overview.add(entry.id); choosing = false
             }
-            .buttonStyle(IchibaPillStyle(kind: .neutral, width: 200))
+            .buttonStyle(IchibaPillStyle(kind: .neutral, width: 260))
             .disabled(inNotch)
         }
         .padding(16)
     }
 
     var body: some View {
-        let count = settings.display(display).widgets.filter { UkishimaWidgetID.base($0) == entry.id }.count
-            + (UkishimaDockSettings.isLayoutPiece(entry.id)
-               ? settings.display(display).widgets.filter { $0.hasPrefix(entry.id + ".") }.count : 0)
+        // In Ichiba the count covers every dock; in a dock's own gallery only that dock.
+        let looks = asksWhere ? dockScreens.map { settings.display(of: $0) } : [settings.display(display)]
+        let count = looks.map { look in
+            look.widgets.filter { UkishimaWidgetID.base($0) == entry.id }.count
+                + (UkishimaDockSettings.isLayoutPiece(entry.id) ? look.widgets.filter { $0.hasPrefix(entry.id + ".") }.count : 0)
+        }.reduce(0, +)
         VStack(alignment: .leading, spacing: 10) {
             UkishimaWidgetStage(id: entry.id, icon: 56, height: 96, display: display)
                 // Drag it straight onto a page of the dock above.
@@ -375,7 +396,7 @@ struct UkishimaWidgetCard: View {
                     Text(entry.title).font(.headline)
                     if entry.isWeb {
                         // Installed from Ichiba, so it can be told apart from Ukishima's own of the same name.
-                        Text("Ichiba")
+                        Text(entry.isApp ? "App" : "Ichiba")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 6).padding(.vertical, 1)
@@ -388,19 +409,19 @@ struct UkishimaWidgetCard: View {
             }
             HStack(spacing: 8) {
                 if removable {
-                    Button("Entfernen") { confirming = true }
-                        .buttonStyle(IchibaPillStyle(kind: .neutral, width: 112))
+                    Button("Deinstallieren") { confirming = true }
+                        .buttonStyle(IchibaPillStyle(kind: .neutral, width: IchibaStyle.buttonWidth))
                 } else {
-                Button("Hinzufügen") {
+                Button("Installieren") {
                     // Ichiba asks where it goes; the dock's own gallery adds it to that dock.
                     if asksWhere { choosing = true } else { addToDock() }
                 }
-                .buttonStyle(IchibaPillStyle(kind: .primary, width: 112))
+                .buttonStyle(IchibaPillStyle(kind: .primary, width: IchibaStyle.buttonWidth))
                 .popover(isPresented: $choosing, arrowEdge: .bottom) { placeChoice }
                 }
                 if showsEdit && !removable && !UkishimaDockSettings.isLayoutPiece(entry.id) {
                     Button("Anpassen") { edit(entry.id) }
-                        .buttonStyle(IchibaPillStyle(kind: .neutral, width: 112))
+                        .buttonStyle(IchibaPillStyle(kind: .neutral, width: IchibaStyle.buttonWidth))
                 }
                 if let placed = placedText(count) {
                     Text(placed).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -409,11 +430,11 @@ struct UkishimaWidgetCard: View {
         }
         .padding(12)
         .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .alert("„\(entry.title)“ aus allen Docks entfernen?", isPresented: $confirming) {
-            Button("Entfernen", role: .destructive) { withAnimation { settings.forget(entry.id) } }
+        .alert("„\(entry.title)“ deinstallieren?", isPresented: $confirming) {
+            Button("Deinstallieren", role: .destructive) { withAnimation { settings.forget(entry.id) } }
             Button("Abbrechen", role: .cancel) {}
         } message: {
-            Text("Es verschwindet mit allen Kopien von jedem Bildschirm und aus jeder Einrichtung. In der Galerie bleibt es zum erneuten Hinzufügen.")
+            Text("Es verschwindet mit allen Kopien von jedem Bildschirm und aus jeder Einrichtung. In der Galerie kannst du es jederzeit wieder installieren.")
         }
     }
 }
@@ -468,7 +489,7 @@ struct UkishimaWidgetEditorSheet: View {
             HStack {
                 Spacer()
                 Button("Fertig") { dismiss() }
-                    .buttonStyle(IchibaPillStyle(kind: .primary, width: 112))
+                    .buttonStyle(IchibaPillStyle(kind: .primary, width: IchibaStyle.buttonWidth))
                     .keyboardShortcut(.defaultAction)
             }
             .padding(16)

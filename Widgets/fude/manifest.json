@@ -1,0 +1,24 @@
+{
+  "id": "de.jblab.apps.fude",
+  "name": "Notes",
+  "version": "1.1.1",
+  "kind": "app",
+  "window": [
+    860,
+    560
+  ],
+  "description": "Notizen mit Titel und Text, die sich beim Schreiben selbst sichern. Alles bleibt auf diesem Mac.",
+  "category": "Notizen",
+  "preview": [
+    "Notizen",
+    "Notes",
+    "Gesichert auf diesem Mac"
+  ],
+  "changes": "Neues App-Symbol, auch als Mini-Widget im Dock.",
+  "icon": "icon.svg",
+  "screenshot": "preview.png",
+  "widget": "widget.html",
+  "widgetSizes": [
+    "small"
+  ]
+}

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Jakob Benkner
 
+import AppKit
 import SwiftUI
 
 enum IchibaStyle {
@@ -8,7 +9,7 @@ enum IchibaStyle {
     static let accent = Color(red: 0.75294, green: 0.22353, blue: 0.16863)
     static let washi = Color(red: 0.98431, green: 0.96863, blue: 0.94118)
     static let cardRadius: CGFloat = 16
-    static let buttonWidth: CGFloat = 112
+    static let buttonWidth: CGFloat = 136
 }
 
 struct IchibaView: View {
@@ -25,10 +26,22 @@ struct IchibaView: View {
             NavigationStack(path: $model.path) {
                 IchibaListView(model: model)
                     .navigationDestination(for: String.self) { id in
-                        if id.hasPrefix(Self.dockPrefix) {
-                            UkishimaIchibaWidgetEditor(id: String(id.dropFirst(Self.dockPrefix.count)))
-                        } else {
-                            IchibaDetailView(model: model, id: id)
+                        Group {
+                            if id.hasPrefix(Self.dockPrefix) {
+                                UkishimaIchibaWidgetEditor(id: String(id.dropFirst(Self.dockPrefix.count)))
+                            } else {
+                                IchibaDetailView(model: model, id: id)
+                            }
+                        }
+                        .navigationBarBackButtonHidden(true)
+                        .toolbar {
+                            ToolbarItem(placement: .navigation) {
+                                Button { if !model.path.isEmpty { model.path.removeLast() } } label: {
+                                    Label("Zurück", systemImage: "chevron.left")
+                                }
+                                .keyboardShortcut("[", modifiers: .command)
+                                .help("Zurück zur Übersicht")
+                            }
                         }
                     }
             }
@@ -46,11 +59,11 @@ struct IchibaView: View {
             Text("\(item.subject) darf:\n" + UkishimaWidgetInstaller.permissionLines(for: item.manifestForRights)
                 .map { "• \($0)" }.joined(separator: "\n"))
         }
-        .confirmationDialog("„\(model.pendingRemoval?.name ?? "")“ entfernen?",
+        .confirmationDialog("„\(model.pendingRemoval?.name ?? "")“ deinstallieren?",
                             isPresented: Binding(get: { model.pendingRemoval != nil },
                                                  set: { if !$0 { model.pendingRemoval = nil } }),
                             presenting: model.pendingRemoval) { item in
-            Button("Entfernen", role: .destructive) { model.remove(item) }
+            Button("Deinstallieren", role: .destructive) { model.remove(item) }
             Button("Abbrechen", role: .cancel) {}
         } message: { item in
             Text("\(item.subject) und \(item.isApp ? "ihre" : "seine") Daten werden gelöscht.")
@@ -71,7 +84,7 @@ private struct IchibaListView: View {
     @ObservedObject var model: IchibaModel
     @ObservedObject private var store = UkishimaWidgetStore.shared
 
-    private let columns = [GridItem(.adaptive(minimum: 280, maximum: 420), spacing: 20, alignment: .top)]
+    private let columns = [GridItem(.adaptive(minimum: 340, maximum: 460), spacing: 20, alignment: .top)]
 
     var body: some View {
         let items = model.items(for: model.tab)
@@ -86,7 +99,7 @@ private struct IchibaListView: View {
                     // Widgets from the online catalog join the full list, after Ukishima's own.
                     let more = model.items(for: .widgets).filter { $0.installed == nil }
                     if category.isEmpty, !more.isEmpty {
-                        Text("Zum Laden").font(.title2.weight(.semibold)).padding(.top, 8)
+                        Text("Aus dem Katalog").font(.title2.weight(.semibold)).padding(.top, 8)
                         LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
                             ForEach(more) { item in IchibaCard(model: model, item: item) }
                         }
@@ -97,17 +110,24 @@ private struct IchibaListView: View {
                                  action: "Erneut versuchen") { Task { await model.load() } }
                 }
                 if model.tab == .installed {
-                    // What is in use: Ukishima's own widgets in a dock, then the ones installed from the catalog.
-                    if !UkishimaWidgetCatalog.usedIDs.isEmpty {
+                    // Widgets and apps apart, chosen at the top.
+                    Picker("Installiert", selection: $model.installedKind) {
+                        ForEach(IchibaInstalledKind.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(maxWidth: 280)
+                    if model.installedKind == .widgets, hasDockWidgets {
                         Text("Im Dock").font(.title2.weight(.semibold))
                         UkishimaWidgetGallery(display: UkishimaDockScreens.mainID,
                                               edit: { model.path.append(IchibaView.dockPrefix + $0) },
-                                              query: model.query, includesWeb: false, usedOnly: true, showsEdit: false)
+                                              query: model.query, includesWeb: false, usedOnly: true, includesApps: false,
+                                              showsEdit: false)
                         if !items.isEmpty { Text("Aus dem Katalog").font(.title2.weight(.semibold)).padding(.top, 8) }
                     }
                 }
                 if items.isEmpty {
-                    if !(model.tab == .installed && !UkishimaWidgetCatalog.usedIDs.isEmpty) { emptyState }
+                    if !(model.tab == .installed && model.installedKind == .widgets && hasDockWidgets) { emptyState }
                 } else {
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
                         ForEach(items) { item in
@@ -122,6 +142,11 @@ private struct IchibaListView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .navigationTitle("Ichiba 市場")
+    }
+
+    /// Ukishima's own widgets in a dock; app mini widgets count with their apps.
+    private var hasDockWidgets: Bool {
+        UkishimaWidgetCatalog.usedIDs.contains { !($0.hasPrefix("web.") && $0.hasSuffix(".mini")) }
     }
 
     private var header: some View {
@@ -144,7 +169,8 @@ private struct IchibaListView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 460, alignment: .leading)
-            if (model.ukishimaCategory ?? "") == "" {
+            // Installing from a file belongs where new things come from, not to what is installed.
+            if (model.ukishimaCategory ?? "") == "", model.ukishimaCategory != nil || model.tab != .installed {
                 Button("Datei installieren …") { model.chooseFile() }
                     .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
                     .padding(.top, 12)
@@ -165,7 +191,7 @@ private struct IchibaListView: View {
         switch model.tab {
         case .widgets: return "Für die Notch und das Dock. Vor jeder Installation siehst du, was ein Widget darf."
         case .apps: return "Kleine Web-Apps, die in einem eigenen Fenster laufen. Vor jeder Installation siehst du, was eine App darf."
-        case .installed: return "Alle Widgets in deinen Docks und alle Widgets und Apps aus dem Katalog."
+        case .installed: return "Die Widgets in deinen Docks und alles, was du aus dem Katalog geladen hast."
         }
     }
 
@@ -188,6 +214,15 @@ private struct IchibaListView: View {
                     } else {
                         ContentUnavailableView("Noch keine Apps", systemImage: "macwindow",
                                                description: Text("Sobald es Apps für Ukishima gibt, erscheinen sie hier."))
+                    }
+                case .installed where model.installedKind == .apps:
+                    ContentUnavailableView {
+                        Label("Noch keine Apps installiert", systemImage: "macwindow")
+                    } description: {
+                        Text("Apps findest du links unter Erweiterungen.")
+                    } actions: {
+                        Button("Zu den Apps") { model.tab = .apps; model.path.removeAll() }
+                            .buttonStyle(IchibaPillStyle(kind: .primary, width: nil))
                     }
                 case .installed:
                     ContentUnavailableView {
@@ -267,6 +302,16 @@ private struct IchibaCard: View {
         .overlay(RoundedRectangle(cornerRadius: IchibaStyle.cardRadius).strokeBorder(.separator))
         .contentShape(RoundedRectangle(cornerRadius: IchibaStyle.cardRadius))
         .onTapGesture { model.path.append(item.id) }
+        .contextMenu {
+            if let app = item.installed, item.isApp {
+                Button("Öffnen") { UkishimaWebAppWindows.shared.open(app) }
+            }
+            Button("Details") { model.path.append(item.id) }
+            if item.installed != nil {
+                Divider()
+                Button("Deinstallieren …", role: .destructive) { model.pendingRemoval = item }
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: "Details") { model.path.append(item.id) }
@@ -279,8 +324,17 @@ private struct IchibaPreview: View {
     let large: Bool
 
     var body: some View {
+        if let url = item.screenshotURL {
+            IchibaScreenshot(url: url, radius: large ? IchibaStyle.cardRadius : 12)
+                .accessibilityHidden(true)
+        } else {
+            lines
+        }
+    }
+
+    private var lines: some View {
         let lines = item.preview
-        VStack(alignment: .leading, spacing: large ? 8 : 4) {
+        return VStack(alignment: .leading, spacing: large ? 8 : 4) {
             if lines.count >= 3 {
                 Text(lines[0])
                     .font(.system(size: large ? 16 : 12))
@@ -304,6 +358,34 @@ private struct IchibaPreview: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: large ? IchibaStyle.cardRadius : 12).fill(Color(white: 0.067)))
         .accessibilityHidden(true)
+    }
+}
+
+/// An app's picture, filling its frame. Local files load at once; the catalog's
+/// come over the network, with the light surface of the pictures while they load.
+private struct IchibaScreenshot: View {
+    let url: URL
+    let radius: CGFloat
+    private static let surface = Color(red: 0.957, green: 0.933, blue: 0.890)
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        // The frame takes the card's size; the picture lies on it and never widens it.
+        Self.surface
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay {
+                if url.isFileURL, let image = NSImage(contentsOf: url) {
+                    Image(nsImage: image).resizable().scaledToFill()
+                } else {
+                    AsyncImage(url: url) { phase in
+                        if let image = phase.image {
+                            image.resizable().scaledToFill()
+                        }
+                    }
+                }
+            }
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(.separator))
     }
 }
 
@@ -356,17 +438,26 @@ private struct IchibaActionButton: View {
         let busy = model.busy.contains(item.id)
         switch item.status {
         case .available:
-            Button { model.requestInstall(item) } label: { label("Laden", busy: busy) }
+            Button { model.requestInstall(item) } label: { label("Installieren", busy: busy) }
                 .buttonStyle(IchibaPillStyle(kind: .primary, width: IchibaStyle.buttonWidth))
                 .disabled(busy || item.entry == nil)
         case .update:
             Button { model.requestInstall(item) } label: { label("Aktualisieren", busy: busy) }
                 .buttonStyle(IchibaPillStyle(kind: .accent, width: IchibaStyle.buttonWidth))
                 .disabled(busy)
-        case .installed where item.isApp:
+        case .installed where item.isApp && model.tab == .apps:
+            // In the apps list opening comes first; under "Installiert" the card uninstalls, as for widgets.
             Button("Öffnen") { if let app = item.installed { UkishimaWebAppWindows.shared.open(app) } }
                 .buttonStyle(IchibaPillStyle(kind: .primary, width: IchibaStyle.buttonWidth))
                 .disabled(busy)
+        case .installed where item.isApp:
+            HStack(spacing: 8) {
+                Button("Öffnen") { if let app = item.installed { UkishimaWebAppWindows.shared.open(app) } }
+                    .buttonStyle(IchibaPillStyle(kind: .primary, width: IchibaStyle.buttonWidth))
+                Button("Deinstallieren") { model.pendingRemoval = item }
+                    .buttonStyle(IchibaPillStyle(kind: .neutral, width: IchibaStyle.buttonWidth))
+            }
+            .disabled(busy)
         case .installed:
             // Installed: removable right here; the alert asks first.
             Button("Deinstallieren") { model.pendingRemoval = item }
@@ -390,6 +481,7 @@ private struct IchibaActionButton: View {
 private struct IchibaDetailView: View {
     @ObservedObject var model: IchibaModel
     @ObservedObject private var store = UkishimaWidgetStore.shared
+    @ObservedObject private var dockSettings = UkishimaDockSettings.shared
     let id: String
 
     var body: some View {
@@ -405,87 +497,115 @@ private struct IchibaDetailView: View {
     }
 
     private func content(_ item: IchibaItem) -> some View {
+        // Picture beside the text while both fit; in a narrow window one below the other.
         ScrollView {
-            HStack(alignment: .top, spacing: 40) {
-                VStack(alignment: .leading, spacing: 8) {
-                    IchibaPreview(item: item, large: true)
-                        .frame(height: 300)
-                    Text("Läuft in: \(item.placesText)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 40) {
+                    picture(item).frame(width: 440)
+                    info(item).frame(minWidth: 420, maxWidth: 640, alignment: .leading)
                 }
-                .frame(width: 480)
-
                 VStack(alignment: .leading, spacing: 24) {
-                    HStack(alignment: .top, spacing: 24) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item.name)
-                                .font(.largeTitle.weight(.bold))
-                            Text(versionLine(item))
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 0)
-                        HStack(spacing: 8) {
-                            if let app = item.installed, item.isApp {
-                                Button("Entfernen") { model.pendingRemoval = item }
-                                    .buttonStyle(IchibaPillStyle(kind: .neutral, width: 128))
-                                if item.status == .installed {
-                                    Button("Öffnen") { UkishimaWebAppWindows.shared.open(app) }
-                                        .buttonStyle(IchibaPillStyle(kind: .primary, width: 128))
-                                }
-                            } else if let widget = item.installed {
-                                Button("Im Dock anpassen") { UkishimaDockSettingsRoute.open(widget: "web.\(widget.id)") }
-                                    .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
-                                Button("Entfernen") { model.pendingRemoval = item }
-                                    .buttonStyle(IchibaPillStyle(kind: .neutral, width: 128))
-                            }
-                            if item.status != .installed {
-                                IchibaActionButton(model: model, item: item)
-                            }
-                        }
-                    }
-                    if let description = item.description {
-                        Text(description)
-                            .font(.body)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: 560, alignment: .leading)
-                    }
-                    Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 14) {
-                        Divider().gridCellUnsizedAxes(.horizontal)
-                        row("Darf", UkishimaWidgetInstaller.permissionLines(for: item.manifestForRights)
-                            .joined(separator: ", "))
-                        Divider().gridCellUnsizedAxes(.horizontal)
-                        row("Läuft in", item.placesText)
-                        if item.installed != nil, item.entry != nil {
-                            Divider().gridCellUnsizedAxes(.horizontal)
-                            GridRow {
-                                Text("Updates").fontWeight(.semibold)
-                                    .frame(width: 160, alignment: .leading)
-                                IchibaAutoUpdateToggle(id: item.id)
-                            }
-                        }
-                        if let changes = item.changes, item.status == .update || item.installed == nil {
-                            Divider().gridCellUnsizedAxes(.horizontal)
-                            row("Neu in \(item.shownVersion)", changes)
-                        }
-                        if let widget = item.installed, let settings = widget.manifest.settings {
-                            ForEach(settings) { setting in
-                                Divider().gridCellUnsizedAxes(.horizontal)
-                                GridRow {
-                                    Text(setting.label).fontWeight(.semibold)
-                                        .frame(width: 160, alignment: .leading)
-                                    UkishimaWidgetSettingField(widget: widget, setting: setting)
-                                }
-                            }
-                        }
-                        Divider().gridCellUnsizedAxes(.horizontal)
-                    }
-                    .font(.callout)
+                    info(item)
+                    picture(item).frame(maxWidth: 640)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(32)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func picture(_ item: IchibaItem) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            IchibaPreview(item: item, large: true)
+                .frame(height: 300)
+            Text("Läuft in: \(item.placesText)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func info(_ item: IchibaItem) -> some View {
+        VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.name)
+                    .font(.largeTitle.weight(.bold))
+                Text(versionLine(item))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            // Side by side while they fit, else one below the other.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { actions(item) }
+                VStack(alignment: .leading, spacing: 8) { actions(item) }
+            }
+            if let description = item.description {
+                Text(description)
+                    .font(.body)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 560, alignment: .leading)
+            }
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 14) {
+                Divider().gridCellUnsizedAxes(.horizontal)
+                row("Darf", UkishimaWidgetInstaller.permissionLines(for: item.manifestForRights)
+                    .joined(separator: ", "))
+                Divider().gridCellUnsizedAxes(.horizontal)
+                row("Läuft in", item.placesText)
+                if item.installed != nil, item.entry != nil {
+                    Divider().gridCellUnsizedAxes(.horizontal)
+                    GridRow {
+                        Text("Updates").fontWeight(.semibold)
+                            .frame(width: 160, alignment: .leading)
+                        IchibaAutoUpdateToggle(id: item.id)
+                    }
+                }
+                if let changes = item.changes, item.status == .update || item.installed == nil {
+                    Divider().gridCellUnsizedAxes(.horizontal)
+                    row("Neu in \(item.shownVersion)", changes)
+                }
+                if let widget = item.installed, let settings = widget.manifest.settings {
+                    ForEach(settings) { setting in
+                        Divider().gridCellUnsizedAxes(.horizontal)
+                        GridRow {
+                            Text(setting.label).fontWeight(.semibold)
+                                .frame(width: 160, alignment: .leading)
+                            UkishimaWidgetSettingField(widget: widget, setting: setting)
+                        }
+                    }
+                }
+                Divider().gridCellUnsizedAxes(.horizontal)
+            }
+            .font(.callout)
+        }
+    }
+
+    /// The page's buttons, each with its full label.
+    @ViewBuilder
+    private func actions(_ item: IchibaItem) -> some View {
+        if let app = item.installed, item.isApp {
+            if item.status == .installed {
+                Button("Öffnen") { UkishimaWebAppWindows.shared.open(app) }
+                    .buttonStyle(IchibaPillStyle(kind: .primary, width: IchibaStyle.buttonWidth))
+            }
+            if app.manifest.widget != nil {
+                let docked = UkishimaWebAppWindows.shared.isInDock(app.id)
+                Button(docked ? "Aus dem Dock nehmen" : "Ins Dock legen") {
+                    if docked { UkishimaWebAppWindows.shared.removeFromDock(app.id) }
+                    else { UkishimaWebAppWindows.shared.addToDock(app.id) }
+                }
+                .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
+                .fixedSize()
+            }
+            Button("Deinstallieren") { model.pendingRemoval = item }
+                .buttonStyle(IchibaPillStyle(kind: .neutral, width: IchibaStyle.buttonWidth))
+        } else if let widget = item.installed {
+            Button("Im Dock anpassen") { UkishimaDockSettingsRoute.open(widget: "web.\(widget.id)") }
+                .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
+                .fixedSize()
+            Button("Deinstallieren") { model.pendingRemoval = item }
+                .buttonStyle(IchibaPillStyle(kind: .neutral, width: IchibaStyle.buttonWidth))
+        }
+        if item.status != .installed {
+            IchibaActionButton(model: model, item: item)
         }
     }
 
@@ -569,7 +689,7 @@ private struct IchibaSidebar: View {
     }
 
     private static let categoryIcons: [String: String] = [
-        "Uhr": "clock", "Kalender": "calendar", "Wetter": "cloud.sun", "Musik": "music.note", "Fokus": "timer", "System": "cpu", "Gestaltung": "rectangle.split.3x1",
+        "Uhr": "clock", "Kalender": "calendar", "Wetter": "cloud.sun", "Musik": "music.note", "Fokus": "timer", "System": "cpu", "Gestaltung": "rectangle.split.3x1", "Apps": "macwindow",
     ]
 
     var body: some View {
@@ -589,6 +709,8 @@ private struct IchibaSidebar: View {
             }
         }
         .listStyle(.sidebar)
+        // A second click on the chosen entry changes no selection; it still leads back to the overview.
+        .simultaneousGesture(TapGesture().onEnded { model.path.removeAll() })
     }
 
     private var selection: Binding<Place?> {

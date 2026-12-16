@@ -1,0 +1,24 @@
+{
+  "id": "de.jblab.apps.yoji",
+  "name": "Todo",
+  "version": "1.1.1",
+  "kind": "app",
+  "window": [
+    520,
+    620
+  ],
+  "description": "Aufgaben eintippen, mit Enter anlegen, abhaken. Im Dock zeigt ein Zähler, wie viele noch offen sind.",
+  "category": "Aufgaben",
+  "preview": [
+    "Heute",
+    "3 offen",
+    "Todo"
+  ],
+  "changes": "Neues App-Symbol, auch als Mini-Widget im Dock.",
+  "icon": "icon.svg",
+  "screenshot": "preview.png",
+  "widget": "widget.html",
+  "widgetSizes": [
+    "small"
+  ]
+}

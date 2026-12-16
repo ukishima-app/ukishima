@@ -27,6 +27,15 @@ struct UkishimaWidgetManifest: Codable, Equatable {
     var kind: String?
     /// Starting size of an app's window: [width, height] in points.
     var window: [Double]?
+    /// An app's mini widget: a second HTML file in its folder. It goes into the
+    /// dock like any widget and opens the app above the dock with host.app.open().
+    var widget: String?
+    /// Sizes of the mini widget, as in `sizes`.
+    var widgetSizes: [String]?
+    /// The app's icon, a file in its folder.
+    var icon: String?
+    /// A picture of the app for Ichiba, a file in its folder.
+    var screenshot: String?
 
     var isApp: Bool { kind == "app" }
 
@@ -130,6 +139,9 @@ enum UkishimaWidgetSize: String {
 struct UkishimaWidget: Identifiable, Equatable {
     let manifest: UkishimaWidgetManifest
     let folder: URL
+    /// Set on an app's mini widget: the app it belongs to. It shares the app's
+    /// storage and settings. Never read from a manifest, so no package can claim another's data.
+    var appID: String? = nil
 
     var id: String { manifest.id }
     var entryURL: URL { folder.appendingPathComponent(manifest.entryFile).standardizedFileURL }
@@ -162,7 +174,7 @@ final class UkishimaWidgetStore: ObservableObject {
 
     /// A widget or an app with this ID.
     func installed(id: String) -> UkishimaWidget? {
-        widgets.first { $0.id == id } ?? apps.first { $0.id == id }
+        widgets.first { $0.id == id && $0.appID == nil } ?? apps.first { $0.id == id }
     }
 
     private init() {
@@ -191,9 +203,24 @@ final class UkishimaWidgetStore: ObservableObject {
         let widgetScan = Self.scan(Self.folder, apps: false)
         let appScan = Self.scan(Self.appsFolder, apps: true)
         let issues = widgetScan.issues + appScan.issues
-        if widgets != widgetScan.found { widgets = widgetScan.found }
+        let all = widgetScan.found + appScan.found.compactMap(Self.miniWidget)
+        if widgets != all { widgets = all }
         if apps != appScan.found { apps = appScan.found }
         if problems != issues { problems = issues }
+    }
+
+    /// The widget an app brings for the dock and the notch, under the ID "<app>.mini".
+    private static func miniWidget(of app: UkishimaWidget) -> UkishimaWidget? {
+        guard let file = app.manifest.widget else { return nil }
+        let m = app.manifest
+        let manifest = UkishimaWidgetManifest(
+            id: m.id + ".mini", name: m.name, version: m.version, entry: file,
+            sizes: m.widgetSizes ?? ["medium"], permissions: m.permissions, settings: m.settings,
+            description: m.description, places: ["desktop", "notch"], preview: m.preview, category: "Apps")
+        let widget = UkishimaWidget(manifest: manifest, folder: app.folder, appID: app.id)
+        guard widget.entryURL.path.hasPrefix(widget.folder.path + "/"),
+              FileManager.default.fileExists(atPath: widget.entryURL.path) else { return nil }
+        return widget
     }
 
     /// Reads one folder. Widgets and apps each only count in their own folder.

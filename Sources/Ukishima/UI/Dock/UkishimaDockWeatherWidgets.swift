@@ -38,7 +38,7 @@ private struct DockWeatherTile<Content: View>: View {
     private func help(_ report: UkishimaWeather.Report?) -> String {
         if case .failed(let reason) = weather.state, report == nil { return "Wetter nicht verfügbar: \(reason)" }
         guard let report else { return "Wetter wird geladen …" }
-        return "\(report.place), Stand \(DockFormat.time.string(from: report.loaded)). Daten: Open-Meteo"
+        return "\(report.place), Stand \(DockFormat.time.string(from: report.loaded)). Daten: \(weather.source)"
     }
 }
 
@@ -167,7 +167,9 @@ struct UkishimaDockWeatherForecast: View {
 
     var body: some View {
         DockWeatherTile(id: "weather.forecast", vertical: vertical, width: width, tintable: true) { report in
-            let count = vertical ? 2 : width == .narrow ? 3 : width == .normal ? 4 : 6
+            // Small docks have no room for three lines per hour: two lines, and one hour less.
+            let compact = DockDensity(icon) == .compact
+            let count = vertical ? 2 : width == .narrow ? 3 : width == .normal ? (compact ? 3 : 4) : (compact ? 5 : 6)
             let hours = Array(report.hours.prefix(count))
             let layout = vertical ? AnyLayout(VStackLayout(spacing: icon * 0.08)) : AnyLayout(HStackLayout(spacing: icon * 0.14))
             layout {
@@ -176,6 +178,20 @@ struct UkishimaDockWeatherForecast: View {
                     DockWeatherDivider(icon: icon)
                 }
                 ForEach(hours) { hour in
+                    if compact && !vertical {
+                        VStack(spacing: 1) {
+                            Text(hour.time.formatted(.dateTime.hour(.twoDigits(amPM: .omitted))))
+                                .font(.system(size: 9, weight: .medium).monospacedDigit())
+                                .foregroundStyle(DockMetrics.secondary)
+                            HStack(spacing: 2) {
+                                DockWeatherSymbol(code: hour.code, day: hour.isDay, size: 11)
+                                Text(UkishimaWeatherCode.degrees(hour.temperature))
+                                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                            }
+                            .fixedSize()
+                        }
+                        .frame(maxWidth: .infinity)
+                    } else {
                     VStack(spacing: icon * 0.04) {
                         Text(DockDensity(icon) >= .roomy ? hour.time.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)))
                              : DockFormat.hour.string(from: hour.time))
@@ -186,6 +202,7 @@ struct UkishimaDockWeatherForecast: View {
                             .font(.system(size: max(11, icon * 0.17), weight: .semibold).monospacedDigit())
                     }
                     .frame(maxWidth: .infinity)
+                    }
                 }
             }
             .padding(.horizontal, vertical ? 0 : DockMetrics.inset(icon))
@@ -374,7 +391,7 @@ struct UkishimaWeatherPlaceField: View {
     private var caption: String {
         if case .failed(let reason) = weather.state { return reason }
         if let report = weather.report { return "Gilt für alle Wetter-Widgets. Gerade: \(report.place)." }
-        return "Gilt für alle Wetter-Widgets. Die Daten kommen von Open-Meteo."
+        return "Gilt für alle Wetter-Widgets. Für Orte in Deutschland kommen die Daten vom Deutschen Wetterdienst (über Bright Sky), sonst von Open-Meteo."
     }
 
     private func commit() {

@@ -80,6 +80,7 @@ Every call returns a promise.
 | `host.settings.all()` | All settings as one object |
 | `host.media.nowPlaying()` | `{ title, artist, album, isPlaying, elapsed, duration }` or `null` |
 | `host.system.info()` | `{ cpu, memoryUsed, memoryTotal, thermal }` |
+| `host.app.open()` | In an app's mini widget: opens or closes the app next to the dock |
 
 ## Web apps
 
@@ -100,6 +101,12 @@ A web app is built like a widget, with one more field: `"kind": "app"`. It runs 
 |---|---|
 | `kind` | `"app"`; without it the package is a widget |
 | `window` | Starting size of the window in points, `[width, height]`; 960 × 680 by default |
+| `widget` | Optional: a second HTML file in the folder, the app's mini widget |
+| `widgetSizes` | Sizes of the mini widget, as in `sizes`; `medium` by default |
+| `icon` | The app's icon, an SVG or PNG in the folder |
+| `screenshot` | A picture of the app for Ichiba, a PNG in the folder; `publish.py` also puts it into the catalog, so Ichiba shows it before installing |
+
+The mini widget appears among the widgets under "Apps" and goes into the dock or the notch like any other. It shares the app's `host.storage` and settings, so both show the same state. `host.app.open()` in the mini widget opens the app in a panel next to the dock; a second call, a click elsewhere or Esc closes it again.
 
 An app has the same limits and the same host API as a widget: only its own folder, the network only to its `network:` hosts, and data only through `host.storage`, with up to 1 MB per value. `sizes` and `places` do not apply. Apps are kept in `~/Library/Application Support/Ukishima/Apps/`.
 
@@ -107,7 +114,7 @@ An app has the same limits and the same host API as a widget: only its own folde
 
 Ukishima checks the catalog 20 seconds after launch and every 4 hours. Every installed widget and app is compared on its own: when the catalog has a higher `version`, that one package is downloaded, checked and installed, the others stay as they are. An update that asks for other permissions waits in Ichiba until it is confirmed. Automatic updates can be turned off for everything in the dock settings, or for one widget or app on its Ichiba page.
 
-So a fixed or new widget only needs a new version in the catalog, not a new Ukishima release.
+A fix or a new widget therefore ships as a new catalog version, and Ukishima itself stays as it is.
 
 ## Ichiba
 

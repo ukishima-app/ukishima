@@ -1,0 +1,24 @@
+{
+  "id": "de.jblab.apps.ko",
+  "name": "Kō",
+  "version": "1.1.1",
+  "kind": "app",
+  "window": [
+    740,
+    560
+  ],
+  "description": "Der alte japanische Kalender teilt das Jahr in 72 Abschnitte von etwa fünf Tagen. Kō zeigt, welcher gerade ist, und lässt dich durch das Jahr blättern.",
+  "category": "Kalender",
+  "preview": [
+    "72 Jahreszeiten",
+    "候",
+    "Das Jahr in 72 Abschnitten"
+  ],
+  "changes": "Neues App-Symbol, auch als Mini-Widget im Dock.",
+  "icon": "icon.svg",
+  "screenshot": "preview.png",
+  "widget": "widget.html",
+  "widgetSizes": [
+    "small"
+  ]
+}

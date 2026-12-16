@@ -333,7 +333,7 @@ struct UkishimaDockToolbarToggle: View {
 
     var body: some View {
         let on = settings.toolbarIsOn(display, widgetsOnly: widgetsOnly)
-        let symbol = widgetsOnly ? (on ? "widget.small" : "keyboard") : (on ? "keyboard.chevron.compact.down" : "keyboard")
+        let mode: UkishimaDockMode = widgetsOnly ? (on ? .widgets : .toolbarShow) : (on ? .toolbarHide : .toolbarShow)
         let title = widgetsOnly ? (on ? "Widgets zeigen" : "Werkzeugleiste zeigen")
             : (on ? "Werkzeugleiste ausblenden" : "Werkzeugleiste einblenden")
         Button {
@@ -341,12 +341,7 @@ struct UkishimaDockToolbarToggle: View {
                 settings.toggleToolbar(display, widgetsOnly: widgetsOnly)
             }
         } label: {
-            Image(systemName: symbol)
-                .font(.system(size: icon * 0.4, weight: .medium))
-                .foregroundStyle(DockMetrics.ink)
-                .frame(width: icon, height: icon)
-                .background(RoundedRectangle(cornerRadius: icon * 0.25, style: .continuous).fill(DockMetrics.tile))
-                .contentTransition(.symbolEffect(.replace))
+            UkishimaDockModeTile(mode: mode)
         }
         .buttonStyle(DockPressStyle())
         .dockTooltip(title)

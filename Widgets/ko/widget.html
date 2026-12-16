@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+/* The icon fills the dock's tile from edge to edge. */
+html,body{height:100%;margin:0;overflow:hidden;cursor:default}
+svg{display:block;width:100vw;height:100vh}
+</style>
+</head>
+<body id="b" title="Kō öffnen">
+<svg role="img" aria-label="Kō" preserveAspectRatio="xMidYMid slice" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#24344F"/><g transform="translate(15 15) scale(1.4167)"><path fill="#F3ECDF" fill-rule="evenodd" d="M3 22C2 11 9 5 22 4.5C22.5 17 16 23 3 22zM5.4 20.6L17.5 9.6l-1-1L4.4 19.6z"/><circle cx="5" cy="5" r="3.6" fill="#C8412F"/></g></svg>
+<script>document.getElementById('b').onclick = () => window.host && host.app.open();</script>
+</body>
+</html>

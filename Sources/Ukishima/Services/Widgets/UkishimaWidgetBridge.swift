@@ -44,7 +44,8 @@ final class UkishimaWidgetBridge: NSObject, WKScriptMessageHandler {
           all: () => call('settings.all')
         }),
         media: Object.freeze({ nowPlaying: () => call('media.nowPlaying') }),
-        system: Object.freeze({ info: () => call('system.info') })
+        system: Object.freeze({ info: () => call('system.info') }),
+        app: Object.freeze({ open: () => call('app.open'), close: () => call('app.close') })
       });
       const style = document.createElement('style');
       style.textContent = '\(css)';
@@ -61,6 +62,13 @@ final class UkishimaWidgetBridge: NSObject, WKScriptMessageHandler {
     }
 
     private static var storage: UserDefaults { UkishimaWidgetStore.defaults }
+
+    /// Whose settings and storage this page uses: an app's mini widget uses the app's.
+    private var owner: UkishimaWidget {
+        guard let appID = widget.appID,
+              let app = UkishimaWidgetStore.shared.apps.first(where: { $0.id == appID }) else { return widget }
+        return app
+    }
 
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage) {
@@ -91,16 +99,25 @@ final class UkishimaWidgetBridge: NSObject, WKScriptMessageHandler {
             reply(id, value: NSNull())
         case "settings.get":
             guard let key = args["key"] as? String else { return fail(id, "Schlüssel fehlt") }
-            guard let setting = widget.manifest.settings?.first(where: { $0.key == key }) else {
+            let owner = owner
+            guard let setting = owner.manifest.settings?.first(where: { $0.key == key }) else {
                 return fail(id, "Einstellung \"\(key)\" steht nicht im Manifest")
             }
-            reply(id, value: UkishimaWidgetStore.shared.value(of: setting, for: widget).json)
+            reply(id, value: UkishimaWidgetStore.shared.value(of: setting, for: owner).json)
         case "settings.all":
+            let owner = owner
             var values: [String: Any] = [:]
-            for setting in widget.manifest.settings ?? [] {
-                values[setting.key] = UkishimaWidgetStore.shared.value(of: setting, for: widget).json
+            for setting in owner.manifest.settings ?? [] {
+                values[setting.key] = UkishimaWidgetStore.shared.value(of: setting, for: owner).json
             }
             reply(id, value: values)
+        case "app.open":
+            guard widget.appID != nil, owner.manifest.isApp else { return fail(id, "Nur das Mini-Widget einer App kann sie öffnen") }
+            UkishimaWebAppWindows.shared.toggleOverlay(owner, from: webView?.window)
+            reply(id, value: NSNull())
+        case "app.close":
+            if widget.manifest.isApp { UkishimaWebAppWindows.shared.close(id: widget.id) }
+            reply(id, value: NSNull())
         case "media.nowPlaying":
             guard widget.manifest.allows("media") else { return fail(id, "Recht \"media\" fehlt im Manifest") }
             reply(id, value: Self.nowPlaying())
@@ -118,7 +135,7 @@ final class UkishimaWidgetBridge: NSObject, WKScriptMessageHandler {
     }
 
     private func storageKey(_ key: String) -> String {
-        "\(widget.id).\(key)"
+        "\(widget.appID ?? widget.id).\(key)"
     }
 
     private static func nowPlaying() -> Any {

@@ -57,7 +57,11 @@ enum UkishimaWidgetInstaller {
         guard folder.path.hasPrefix(home.standardizedFileURL.path + "/") else {
             throw InstallError(message: "„\(widget.manifest.name)“ liegt nicht in Ukishimas Ordner und wird nicht gelöscht.")
         }
-        if widget.manifest.isApp { UkishimaWebAppWindows.shared.close(id: widget.id) }
+        if widget.manifest.isApp {
+            UkishimaWebAppWindows.shared.close(id: widget.id)
+            UkishimaWebAppWindows.shared.removeFromDock(widget.id)
+        }
+        defer { if widget.manifest.isApp { UkishimaWebAppWindows.shared.placeMiniWidgets() } }
         try FileManager.default.removeItem(at: folder)
         store.forgetData(of: widget.id)
         store.reload()
@@ -115,6 +119,8 @@ enum UkishimaWidgetInstaller {
         }
         try fileManager.copyItem(at: root, to: target)
         store.reload()
+        // An app's mini widget comes with it, into the dock of the main display.
+        if manifest.isApp { UkishimaWebAppWindows.shared.placeMiniWidgets() }
         return manifest.id
     }
 

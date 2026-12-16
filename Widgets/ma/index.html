@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Focus</title>
+<link rel="stylesheet" href="base.css">
+<style>
+body{display:grid;grid-template-rows:auto 1fr auto;min-height:100vh;user-select:none;-webkit-user-select:none}
+header,footer{display:flex;align-items:center;gap:10px;padding:18px 22px}
+header b{font-size:14px;flex:1}
+footer{justify-content:space-between;font-size:12px;color:var(--muted)}
+main{display:grid;justify-items:center;align-content:center;gap:26px;padding:0 22px}
+
+.dial{position:relative;width:min(280px,46vh);aspect-ratio:1}
+.dial svg{width:100%;height:100%;overflow:visible}
+.tick{stroke:var(--line);stroke-width:1;stroke-linecap:round}
+.tick.five{stroke:var(--muted)}
+.enter .tick{opacity:0;animation:tick 420ms var(--ease) forwards;animation-delay:calc(var(--i) * 5ms)}
+@keyframes tick{to{opacity:1}}
+.track{fill:none;stroke:var(--line);stroke-width:1}
+.arc{fill:none;stroke:var(--shu);stroke-width:1.5;stroke-linecap:round;transform:rotate(-90deg);transform-box:fill-box;transform-origin:center;transition:stroke-dashoffset 250ms linear}
+.head{fill:var(--shu)}
+.dial:not(.running) .arc{stroke:var(--muted);opacity:.6}
+.dial:not(.running) .head{fill:var(--muted)}
+.breath{fill:none;stroke:var(--muted);stroke-width:1;transform-box:fill-box;transform-origin:center;transform:scale(.62);opacity:0;transition:transform 4s ease-in-out,opacity 400ms ease}
+.pause.running .breath{opacity:.7}
+.pause.running.in .breath{transform:scale(.86)}
+.center{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:6px}
+.phase{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.time{font-size:clamp(40px,10vh,58px);font-weight:200;font-variant-numeric:tabular-nums;letter-spacing:-.01em;line-height:1}
+.hint{font-size:12px;color:var(--muted);height:16px}
+
+.presets{position:relative;display:flex;gap:4px}
+.preset{border:0;background:none;height:32px;padding:0 12px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;transition:color 160ms ease}
+.preset[aria-pressed=true]{color:var(--ink)}
+@media (hover:hover){.preset:hover{color:var(--ink)}}
+.underline{position:absolute;bottom:2px;left:0;height:1px;background:var(--shu);width:var(--w,0);transform:translateX(var(--x,0));transition:transform 240ms var(--ease),width 240ms var(--ease)}
+
+.controls{display:flex;gap:20px;align-items:center}
+.round{width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:transparent;display:grid;place-items:center;padding:0;
+  transition:transform 140ms var(--ease),border-color 160ms ease,background-color 160ms ease}
+.round svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+@media (hover:hover){.round:hover{border-color:var(--muted)}}
+.round:active{transform:scale(.95)}
+.round.main{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.round.main svg{fill:currentColor;stroke:none}
+
+.dots{display:flex;gap:6px;align-items:center}
+.dots i{width:7px;height:7px;border-radius:50%;border:1px solid var(--muted)}
+.dots i.done{background:var(--shu);border-color:var(--shu)}
+.link{border:0;background:none;padding:0;height:24px;font-size:12px;color:var(--muted)}
+@media (hover:hover){.link:hover{color:var(--ink)}}
+</style>
+</head>
+<body>
+<header><img class="appicon" src="icon.svg" alt=""><b>Focus</b></header>
+<main>
+  <div class="dial enter" id="dial">
+    <svg viewBox="-120 -120 240 240" aria-hidden="true" id="svg">
+      <circle class="breath" r="96"/>
+      <circle class="track" r="96"/>
+      <circle class="arc" id="arc" r="96"/>
+      <circle class="head" id="head" r="2.5"/>
+    </svg>
+    <div class="center">
+      <div class="phase" id="phase">Fokus</div>
+      <div class="time" id="time" role="timer">25:00</div>
+      <div class="hint" id="hint"></div>
+    </div>
+  </div>
+  <div class="presets" id="presets" role="group" aria-label="Rhythmus"><span class="underline" id="underline"></span></div>
+  <div class="controls">
+    <button class="round" id="reset" aria-label="Zurücksetzen" title="Zurücksetzen (R)">
+      <svg viewBox="0 0 18 18"><path d="M3.5 9a5.5 5.5 0 1 0 1.7-4"/><path d="M3.5 3.5v3h3"/></svg></button>
+    <button class="round main" id="go" aria-label="Starten" title="Starten (Leertaste)">
+      <svg viewBox="0 0 18 18" id="goIcon"></svg></button>
+    <button class="round" id="skip" aria-label="Überspringen" title="Überspringen">
+      <svg viewBox="0 0 18 18"><path d="M5 4.5 10.5 9 5 13.5"/><path d="M13 4.5v9"/></svg></button>
+  </div>
+</main>
+<footer>
+  <span class="dots" id="dots" aria-label="Runden heute"></span>
+  <button class="link" id="sound"></button>
+</footer>
+<script src="host.js"></script>
+<script src="core.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const R = 96, C = 2 * Math.PI * R;
+$('arc').style.strokeDasharray = C;
+const PLAY = '<path d="M6 4.2v9.6L13.6 9z"/>';
+const PAUSE = '<rect x="5" y="4.5" width="2.6" height="9" rx="1"/><rect x="10.4" y="4.5" width="2.6" height="9" rx="1"/>';
+
+// Sixty fine minute marks, every fifth a little longer.
+let ticks = '';
+for (let i = 0; i < 60; i++) {
+  const a = (i / 60) * 2 * Math.PI - Math.PI / 2, five = i % 5 === 0;
+  const r0 = five ? 104 : 107, r1 = 112;
+  ticks += `<line class="tick${five ? ' five' : ''}" style="--i:${i}" x1="${(r0 * Math.cos(a)).toFixed(2)}" y1="${(r0 * Math.sin(a)).toFixed(2)}" x2="${(r1 * Math.cos(a)).toFixed(2)}" y2="${(r1 * Math.sin(a)).toFixed(2)}"/>`;
+}
+$('svg').insertAdjacentHTML('afterbegin', ticks);
+setTimeout(() => $('dial').classList.remove('enter'), 900);
+
+let s = { ...DEFAULTS };
+let breathIn = false, breathTimer = null;
+
+function presets() {
+  const box = $('presets');
+  box.querySelectorAll('.preset').forEach(b => b.remove());
+  PRESETS.forEach(([f, p], i) => {
+    const b = document.createElement('button');
+    b.className = 'preset';
+    b.textContent = `${f} · ${p}`;
+    b.title = `${f} Minuten Fokus, ${p} Minuten Pause`;
+    b.onclick = async () => { s.preset = i; s.phase = 'focus'; s.endsAt = null; s.left = total(s); await saveTimer(s); render(); };
+    box.insertBefore(b, $('underline'));
+  });
+}
+
+function render() {
+  const left = remaining(s), frac = left / total(s), running = !!s.endsAt;
+  $('time').textContent = clock(left);
+  $('arc').style.strokeDashoffset = C * (1 - frac);
+  const a = -Math.PI / 2 + frac * 2 * Math.PI;
+  $('head').setAttribute('cx', (R * Math.cos(a)).toFixed(2));
+  $('head').setAttribute('cy', (R * Math.sin(a)).toFixed(2));
+  const pause = s.phase === 'pause';
+  $('dial').classList.toggle('pause', pause);
+  $('dial').classList.toggle('running', running);
+  $('phase').textContent = pause ? 'Pause' : 'Fokus';
+  $('hint').textContent = pause && running ? (breathIn ? 'Einatmen' : 'Ausatmen') : '';
+  $('goIcon').innerHTML = running ? PAUSE : PLAY;
+  const label = running ? 'Anhalten' : (left < total(s) ? 'Weiter' : 'Starten');
+  $('go').setAttribute('aria-label', label); $('go').title = `${label} (Leertaste)`;
+
+  const buttons = [...document.querySelectorAll('.preset')];
+  buttons.forEach((b, i) => b.setAttribute('aria-pressed', i === s.preset));
+  const on = buttons[s.preset];
+  if (on) { const u = $('underline'); u.style.setProperty('--x', `${on.offsetLeft + 12}px`); u.style.setProperty('--w', `${on.offsetWidth - 24}px`); }
+
+  const done = s.log[dayKey()] || 0;
+  $('dots').innerHTML = '';
+  for (let i = 0; i < Math.max(4, done); i++) { const d = document.createElement('i'); if (i < done) d.className = 'done'; $('dots').appendChild(d); }
+  $('dots').title = done === 1 ? 'Heute 1 Runde' : `Heute ${done} Runden`;
+  $('sound').textContent = s.sound ? 'Ton an' : 'Ton aus';
+  document.title = running ? `${clock(left)} · Focus` : 'Focus';
+  breathe(pause && running);
+}
+
+function breathe(on) {
+  if (on === !!breathTimer) return;
+  clearInterval(breathTimer); breathTimer = null; breathIn = false;
+  $('dial').classList.remove('in');
+  if (!on || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const swap = () => { breathIn = !breathIn; $('dial').classList.toggle('in', breathIn); $('hint').textContent = breathIn ? 'Einatmen' : 'Ausatmen'; };
+  swap(); breathTimer = setInterval(swap, 4000);
+}
+
+async function toggle() {
+  if (s.endsAt) { s.left = remaining(s); s.endsAt = null; }
+  else s.endsAt = Date.now() + remaining(s) * 1000;
+  await saveTimer(s); render();
+}
+async function reset() { s.endsAt = null; s.phase = 'focus'; s.left = total(s); await saveTimer(s); render(); }
+
+$('go').onclick = toggle;
+$('reset').onclick = reset;
+$('skip').onclick = async () => { advance(s, false); await saveTimer(s); render(); };
+$('sound').onclick = async () => { s.sound = !s.sound; await saveTimer(s); render(); };
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+  if (e.key === ' ') { e.preventDefault(); toggle(); }
+  if (e.key === 'r' || e.key === 'R') reset();
+});
+
+// Each second: pick up changes from the mini widget and move on when the time is up.
+setInterval(async () => {
+  const result = await finishIfDue(s.endsAt ? s : await loadTimer());
+  if (result.finished) chime(result.s);
+  s = result.s; render();
+}, 500);
+
+loadTimer().then(saved => { s = saved; presets(); render(); });
+presets(); render();
+</script>
+</body>
+</html>

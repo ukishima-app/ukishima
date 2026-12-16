@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+/* The pine tile of the icon, edge to edge: the time as large as the tile allows,
+   a ring round it closing as the round runs. */
+html,body{height:100%;margin:0;overflow:hidden;cursor:default}
+.w{position:relative;width:100vw;height:100vh;background:#2F3A33;display:grid;place-items:center}
+svg{position:absolute;inset:0;width:100%;height:100%}
+.t{position:relative;font:700 27vmin/1 -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.04em;color:#F3ECDF}
+.idle .t{color:rgba(243,236,223,.78)}
+</style>
+</head>
+<body>
+<div class="w" id="w" title="Focus öffnen">
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r="42" fill="none" stroke="#F3ECDF" stroke-opacity=".16" stroke-width="7"/>
+    <circle id="ring" cx="50" cy="50" r="42" fill="none" stroke="#C8412F" stroke-width="7" stroke-linecap="round"
+      transform="rotate(-90 50 50)" pathLength="100" stroke-dasharray="0 100"/>
+  </svg>
+  <div class="t" id="t">25:00</div>
+</div>
+<script src="host.js"></script>
+<script src="core.js"></script>
+<script>
+let s = { ...DEFAULTS };
+function render() {
+  const left = remaining(s);
+  const gone = Math.max(0, Math.min(1, 1 - left / total(s)));
+  document.getElementById('t').textContent = clock(left);
+  document.getElementById('ring').setAttribute('stroke-dasharray', `${(gone * 100).toFixed(2)} 100`);
+  document.getElementById('w').classList.toggle('idle', !s.endsAt);
+}
+document.getElementById('w').onclick = () => window.host && host.app.open();
+setInterval(async () => {
+  const result = await finishIfDue(await loadTimer());
+  if (result.finished) chime(result.s);
+  s = result.s; render();
+}, 1000);
+loadTimer().then(v => { s = v; render(); });
+</script>
+</body>
+</html>

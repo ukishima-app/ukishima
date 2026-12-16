@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-16
+
+### Added
+- Dock: apps show the number of their notifications on the icon, such as unread messages, as in the macOS dock; can be turned off in the dock settings under „Kennzeichen“
+
+### Changed
+- Dock: for places in Germany the weather comes from the Deutscher Wetterdienst through Bright Sky, elsewhere from Open-Meteo; if one fails, the other steps in
+
+### Fixed
+- Ichiba: installed apps update on their own again, not only widgets
+- Dock: the weather loads again by itself after a failed try or after sleep, instead of waiting 15 minutes; a click on the empty tile loads it at once
+
 ## [0.2.1] - 2026-12-15
 
 ### Added
@@ -13,6 +25,8 @@
 - Dock: a click on a weather widget opens the detailed forecast for the place in the browser
 - Settings: a list of all displays to turn the dock on or off on each, with "main display only" and "all displays"
 - Ichiba: web apps, which run in their own window; open them from Ichiba or from Apps in the menu bar menu
+- Dock: an app's mini widget goes into the dock like any widget; a click opens the app in a panel right above the dock
+- Ichiba: the first apps: Focus (focus rounds with breathing pauses), Notes, Todo and Kō (the 72 seasons of the Japanese calendar), each with its own icon and a picture in Ichiba
 - Ichiba: installed widgets and apps update on their own, each one separately, when the catalog has a newer version, without a new Ukishima release; can be turned off in the settings or for a single widget or app on its Ichiba page
 
 ### Fixed

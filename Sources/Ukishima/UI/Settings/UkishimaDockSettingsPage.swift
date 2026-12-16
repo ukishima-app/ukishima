@@ -42,6 +42,12 @@ enum UkishimaDockSidebar {
     }
 }
 
+/// The page's top level: per display, or for every dock.
+private enum UkishimaDockSection: String, CaseIterable, Identifiable {
+    case screens, apps, behavior
+    var id: String { rawValue }
+}
+
 /// A widget the editor sheet is open for.
 private struct EditedWidget: Identifiable {
     let id: String
@@ -50,6 +56,8 @@ private struct EditedWidget: Identifiable {
 struct UkishimaDockSettingsPage: View {
     @ObservedObject private var settings = UkishimaDockSettings.shared
     @ObservedObject private var route = UkishimaDockSettingsRoute.shared
+    @State private var section: UkishimaDockSection = .screens
+    /// Within "Bildschirme": the look or the widgets of the chosen display.
     @State private var tab: UkishimaDockSettingsTab = .layout
     @State private var selected = UkishimaDockScreens.mainID
     @State private var edited: EditedWidget?
@@ -68,16 +76,33 @@ struct UkishimaDockSettingsPage: View {
                     .labelsHidden().toggleStyle(.switch)
                     .accessibilityLabel("Ukishima-Dock anzeigen")
             }
-            Picker("Bereich", selection: $tab) {
-                ForEach(UkishimaDockSettingsTab.allCases) { Text($0.title).tag($0) }
+            // First the displays, then what holds for every dock. Fixed tabs:
+            // their number never changes, so the bar keeps its size.
+            Picker("Bereich", selection: $section) {
+                ForEach(UkishimaDockSection.allCases) { Text(title(of: $0)).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            if section == .screens {
+                UkishimaDockScreenBar(selected: $selected)
+                Picker("Einstellungen des Bildschirms", selection: $tab) {
+                    Text("Darstellung").tag(UkishimaDockSettingsTab.layout)
+                    Text("Widgets").tag(UkishimaDockSettingsTab.widgets)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    switch tab {
-                    case .layout: UkishimaDockLayoutTab(selected: $selected)
-                    case .widgets: UkishimaDockWidgetsTab(selected: $selected, edit: { edited = EditedWidget(id: $0) })
+                    switch section {
+                    case .screens:
+                        if !look.shown { UkishimaDockOffNotice(display: selected) }
+                        if tab == .widgets {
+                            UkishimaDockWidgetsTab(selected: $selected, edit: { edited = EditedWidget(id: $0) })
+                        } else {
+                            UkishimaDockLayoutTab(selected: $selected)
+                        }
                     case .apps: UkishimaDockAppsTab()
                     case .behavior: UkishimaDockBehaviorTab()
                     }
@@ -85,7 +110,7 @@ struct UkishimaDockSettingsPage: View {
                 .disabled(!settings.enabled)
                 .padding(.bottom, 22)
             }
-            .id(tab)
+            .id("\(section)|\(tab)")
         }
         .padding(.horizontal, 22).padding(.top, 22)
         .sheet(item: $edited) { widget in
@@ -96,10 +121,29 @@ struct UkishimaDockSettingsPage: View {
         .onChange(of: route.widget) { _, _ in consumeRoute() }
     }
 
+    private var look: UkishimaDockDisplay { settings.display(selected) }
+
+    private func title(of section: UkishimaDockSection) -> String {
+        switch section {
+        case .screens: return NSScreen.screens.count > 1 ? "Bildschirme" : "Dock"
+        case .apps: return "Apps"
+        case .behavior: return "Verhalten"
+        }
+    }
+
+    /// Opens the section a tab belongs to.
+    private func show(_ target: UkishimaDockSettingsTab) {
+        switch target {
+        case .layout, .widgets: section = .screens; tab = target
+        case .apps: section = .apps
+        case .behavior: section = .behavior
+        }
+    }
+
     private func consumeRoute() {
-        if let target = route.tab { tab = target; route.tab = nil }
+        if let target = route.tab { show(target); route.tab = nil }
         if let widget = route.widget {
-            tab = .widgets
+            show(.widgets)
             route.widget = nil
             DispatchQueue.main.async { edited = EditedWidget(id: widget) }
         }
@@ -124,9 +168,10 @@ enum UkishimaDockScreens {
     }
 }
 
-/// One card per display, drawn in its proportions with its dock on it. Only
-/// shown with more than one display.
-struct UkishimaDockScreenPicker: View {
+/// The displays as cards, drawn in their proportions with their dock on them:
+/// fixed at the top of the page, so every tab shows the chosen display's settings.
+/// Only shown with more than one display.
+struct UkishimaDockScreenBar: View {
     @Binding var selected: String
     @ObservedObject private var settings = UkishimaDockSettings.shared
     @State private var screens = NSScreen.screens
@@ -134,37 +179,37 @@ struct UkishimaDockScreenPicker: View {
     var body: some View {
         Group {
             if screens.count > 1 {
-                SettingsCard(title: "Bildschirm") {
+                SettingsCard(title: "Docks") {
+                    // A card per display to choose it, with its own switch for its dock.
                     HStack(spacing: 10) {
                         ForEach(Array(screens.enumerated()), id: \.offset) { _, screen in
                             let id = UkishimaDockSettings.displayID(screen)
+                            let shown = settings.display(id).shown
                             UkishimaChoiceCard(title: UkishimaDockScreens.title(screen), selected: selected == id) {
                                 selected = id
                             } picture: {
                                 UkishimaScreenPicture(aspect: screen.frame.width / max(1, screen.frame.height),
                                                       look: settings.display(id), selected: selected == id)
+                                    .opacity(shown ? 1 : 0.45)
                             }
-                        }
-                    }
-                    Text("Diese Einrichtung mit \(screens.count) Bildschirmen merkt sich ihre Einstellungen. Beim An- und Abstecken wechseln sie von selbst.")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                SettingsCard(title: "Docks") {
-                    // Every display at a glance: one dock, two, or all of them.
-                    ForEach(Array(screens.enumerated()), id: \.offset) { _, screen in
-                        let id = UkishimaDockSettings.displayID(screen)
-                        SettingsRow(symbol: "display", title: UkishimaDockScreens.title(screen),
-                                    caption: settings.display(id).shown ? "Mit Ukishima-Dock" : "Ohne Dock") {
-                            Toggle(UkishimaDockScreens.title(screen), isOn: Binding(
-                                get: { settings.display(id).shown },
-                                set: { value in settings.update(id, relayout: true) { $0.shown = value } }))
-                                .labelsHidden()
+                            .overlay(alignment: .topTrailing) {
+                                Toggle("Dock auf \(UkishimaDockScreens.title(screen))", isOn: Binding(
+                                    get: { shown },
+                                    set: { value in settings.update(id, relayout: true) { $0.shown = value } }))
+                                    .labelsHidden()
+                                    .toggleStyle(.switch)
+                                    .controlSize(.mini)
+                                    .padding(8)
+                                    .help(shown ? "Dock auf diesem Bildschirm ausschalten" : "Dock auf diesem Bildschirm einschalten")
+                            }
                         }
                     }
                     HStack(spacing: 8) {
                         Button("Nur Hauptbildschirm") { setAll { $0 == 0 } }
                         Button("Alle Bildschirme") { setAll { _ in true } }
+                        Spacer(minLength: 12)
+                        Text("Jede Einrichtung merkt sich ihre Docks.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     .controlSize(.small)
                 }
@@ -192,6 +237,27 @@ struct UkishimaDockScreenPicker: View {
     }
 }
 
+/// Shown on every tab while the chosen display has no dock.
+private struct UkishimaDockOffNotice: View {
+    let display: String
+    @ObservedObject private var settings = UkishimaDockSettings.shared
+
+    var body: some View {
+        SettingsCard {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Auf diesem Bildschirm ist kein Dock").font(.headline)
+                    Text("Widgets und Apps lassen sich einstellen, sobald hier ein Dock ist.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 12)
+                Button("Dock einschalten") { settings.update(display, relayout: true) { $0.shown = true } }
+                    .buttonStyle(IchibaPillStyle(kind: .primary, width: nil))
+            }
+        }
+    }
+}
+
 // MARK: - Darstellung
 
 private struct UkishimaDockLayoutTab: View {
@@ -202,7 +268,6 @@ private struct UkishimaDockLayoutTab: View {
     private var look: UkishimaDockDisplay { settings.display(selected) }
 
     var body: some View {
-        UkishimaDockScreenPicker(selected: $selected)
 
         SettingsCard(title: "Position") {
             SettingsRow(symbol: "display", title: "Dock auf diesem Bildschirm",
@@ -260,7 +325,18 @@ private struct UkishimaDockLayoutTab: View {
         }
         .disabled(!look.shown)
 
+        SettingsCard(title: "Kennzeichen") {
+            SettingsRow(symbol: "app.badge", title: "Zahlen an App-Symbolen",
+                        caption: "Zeigt wie im macOS-Dock, wie viele Mitteilungen eine App hat, etwa ungelesene Nachrichten. Braucht die Bedienungshilfen-Freigabe.") {
+                Toggle("Zahlen an App-Symbolen", isOn: $settings.appBadges).labelsHidden()
+            }
+        }
+
         SettingsCard(title: "Ichiba") {
+            SettingsRow(symbol: "storefront", title: "Ichiba-Taste im Dock",
+                        caption: "Öffnet Ichiba. Ein Rechtsklick zeigt deine installierten Apps.") {
+                Toggle("Ichiba-Taste im Dock", isOn: $settings.ichibaKey).labelsHidden()
+            }
             SettingsRow(symbol: "arrow.triangle.2.circlepath", title: "Widgets automatisch aktualisieren",
                         caption: "Neue Versionen der Widgets aus Ichiba kommen von selbst, ohne neue Ukishima-Version. Braucht ein Update andere Rechte, wartet es in Ichiba auf deine Zustimmung.") {
                 Toggle("Widgets automatisch aktualisieren", isOn: $ichibaAutoUpdate).labelsHidden()
@@ -359,7 +435,6 @@ private struct UkishimaDockWidgetsTab: View {
     private var look: UkishimaDockDisplay { settings.display(selected) }
 
     var body: some View {
-        UkishimaDockScreenPicker(selected: $selected)
 
         SettingsCard(title: "Im Dock") {
             if !look.showsWidgets {
@@ -384,15 +459,21 @@ private struct UkishimaDockWidgetsTab: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
 
-        SettingsCard(title: "Widgets hinzufügen") {
-            UkishimaWidgetGallery(display: selected, edit: edit)
-            HStack {
-                Text("Weitere Widgets gibt es in Ichiba, dem Widget-Markt von Ukishima.")
-                    .font(.caption).foregroundStyle(.secondary)
+        SettingsCard {
+            // The way to more widgets sits at the top, next to the title.
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Widgets hinzufügen").font(.headline)
+                    Text("Weitere Widgets und Apps gibt es in Ichiba, dem Markt von Ukishima.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Spacer(minLength: 12)
-                Button("Ichiba öffnen") { IchibaWindowController.shared.show() }
-                    .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
+                Button { IchibaWindowController.shared.show() } label: {
+                    Label("Ichiba öffnen", systemImage: "storefront")
+                }
+                .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
             }
+            UkishimaWidgetGallery(display: selected, edit: edit)
         }
     }
 }

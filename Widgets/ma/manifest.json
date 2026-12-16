@@ -1,0 +1,24 @@
+{
+  "id": "de.jblab.apps.ma",
+  "name": "Focus",
+  "version": "1.1.2",
+  "kind": "app",
+  "window": [
+    440,
+    580
+  ],
+  "description": "Fokus in Runden, mit Pausen zum Durchatmen. Der Timer läuft weiter, auch wenn das Fenster zu ist.",
+  "category": "Fokus",
+  "preview": [
+    "Fokus",
+    "25:00",
+    "Heute 3 Runden"
+  ],
+  "changes": "Im Dock ist die Zeit jetzt groß und gut lesbar, ein Ring zeigt den Fortschritt.",
+  "icon": "icon.svg",
+  "screenshot": "preview.png",
+  "widget": "widget.html",
+  "widgetSizes": [
+    "small"
+  ]
+}

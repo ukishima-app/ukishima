@@ -94,6 +94,15 @@ def main():
         for key in ("description", "permissions", "places", "preview", "changes", "kind", "window"):
             if key in manifest:
                 entry[key] = manifest[key]
+        # The picture for Ichiba lies beside the packages, so the catalog shows it before installing.
+        shot = manifest.get("screenshot")
+        if shot and os.path.isfile(os.path.join(folder, shot)):
+            shots = os.path.join(catalog, "screenshots")
+            os.makedirs(shots, exist_ok=True)
+            ext = os.path.splitext(shot)[1]
+            shot_name = f"{manifest['id']}-{manifest['version']}{ext}"
+            shutil.copyfile(os.path.join(folder, shot), os.path.join(shots, shot_name))
+            entry["screenshot"] = f"screenshots/{shot_name}"
         (apps if manifest.get("kind") == "app" else entries).append(entry)
         print(f"  {manifest['name']} {manifest['version']}  {entry['sha256'][:12]}")
 
