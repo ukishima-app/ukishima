@@ -139,7 +139,7 @@ through Ichiba, apart from Ukishima itself.
 | Field | Meaning |
 |---|---|
 | `kind` | `"blueprint"` |
-| `data` | Data services the widget reads: `weather`, `time` |
+| `data` | Data services the widget reads: `weather`, or `time` for a `clock` |
 | `dockWidths` | Width in the dock for narrow, normal and wide, in points at an icon size of 56 |
 | `dockHeight` | Height in a vertical dock as a multiple of the icon size, 1 by default |
 | `tintable` | Offers "colour of the sky" in the widget's style (weather) |
@@ -153,6 +153,7 @@ Settings that belong to a data service (the weather's place) are set once for al
 
 ```json
 {
+  "formatVersion": 1,
   "layouts": [
     { "when": { "vertical": true }, "view": { … } },
     { "when": { "width": "narrow" }, "view": { … } },
@@ -162,9 +163,11 @@ Settings that belong to a data service (the weather's place) are set once for al
 }
 ```
 
-`formatVersion` is 1. The first layout whose `when` matches is drawn; all its conditions must hold. `when` can test `vertical` (true or
-false), `width` (`narrow`, `normal`, `wide`, or a list of them) and `density`
-(`compact`, `regular`, `roomy`, `large`, or a list; `"regular+"` means regular and larger).
+Ukishima draws the first layout whose `when` matches; all its conditions must hold.
+`when` can test `vertical` (true or false), `width` (`narrow`, `normal`, `wide`, or a
+list of them) and `density` (`compact`, `regular`, `roomy`, `large`, or a list;
+`"regular+"` means regular and larger). A layout with a condition Ukishima does not
+know is skipped.
 
 ### Building blocks
 
@@ -185,15 +188,14 @@ smallest size in points.
 | `clock` | a native clock, as the whole view: `face` (`standard`, `minimal`, `matrix`, `segment`, `flip`, `analog`), `dial` (`minimal`, `modern`, `classic`) |
 | `sky` | the sky of the moment with the sun on its arc, as the whole view: `{}` |
 
-`spacer` and `divider` take an empty object: `{"spacer": {}}`. A `count` per width
-takes `normal` for a width it does not name.
+Every block also takes `frame` (`"fill"` to share the row's width equally). `spacer`
+and `divider` take an empty object: `{"spacer": {}}`. A `count` per width takes
+`normal` for a width it does not name.
 
 A blueprint has no code and no network: it only shows what Ukishima gives it. Ukishima
 draws at most 400 blocks, 12 levels deep. A block it does not know makes it draw its
 `builtIn` widget instead, or a placeholder. `publish.py` checks every blueprint before
 it goes into the catalog.
-
-Every block also takes `frame` (`"fill"` to share the row's width equally).
 
 ### Templates
 
@@ -207,9 +209,7 @@ Every block also takes `frame` (`"fill"` to share the row's width equally).
 `rainChance` (empty when unknown), `daylight` (`Tag` or `Nacht`), and `hours`, a list
 with `time`, `temperature`, `symbol`.
 
-#### time
-
-`hour`, `minute`, `second`, `date`.
+`time` has no template keys yet; a `clock` draws the time itself.
 
 ## Updates
 

@@ -5,7 +5,7 @@
 ## [0.3.0] - 2026-12-16
 
 ### Added
-- Ichiba: blueprint widgets, a new kind of widget that Ukishima draws itself, with its own symbols, sharp at every dock size and light on memory; each one installs, updates and uninstalls on its own
+- Ichiba: blueprint widgets, a new kind of widget that Ukishima draws itself with the system's symbols, sharp at every dock size and with hardly any memory; each one installs, updates and uninstalls on its own
 - Ichiba: the clocks and weather widgets are blueprints now, among them Vorhersage, Wetterdetails, Sonne und Regen, Horizont and the analog clocks
 
 ### Changed
