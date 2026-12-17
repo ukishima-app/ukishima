@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.music.coverplayer",
+  "name": "Cover-Player",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "music.coverplayer",
+  "data": [
+    "music"
+  ],
+  "dockWidths": [
+    180,
+    280,
+    360
+  ],
+  "dockHeight": 1,
+  "category": "Musik",
+  "description": "Das Cover läuft in seine eigene Farbe aus, daneben Titel und Tasten.",
+  "preview": [
+    "Cover-Player",
+    "Musik",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

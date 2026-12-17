@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.daybrowser",
+  "name": "Tag zum Blättern",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "daybrowser",
+  "data": [
+    "calendar"
+  ],
+  "dockWidths": [
+    160,
+    260,
+    340
+  ],
+  "dockHeight": 1.45,
+  "category": "Kalender",
+  "description": "Die Termine eines Tages. Mit den Pfeilen blätterst du durch die Tage.",
+  "preview": [
+    "Tag zum Blättern",
+    "Kalender",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

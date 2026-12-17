@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.date",
+  "name": "Datum",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "date",
+  "data": [
+    "calendar"
+  ],
+  "dockWidths": [
+    56,
+    56,
+    56
+  ],
+  "dockHeight": 1,
+  "category": "Kalender",
+  "description": "Wochentag, Tag und Monat wie auf einem Abreißkalender.",
+  "preview": [
+    "Datum",
+    "Kalender",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

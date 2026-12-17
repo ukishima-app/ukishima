@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.ram",
+  "name": "Arbeitsspeicher",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "ram",
+  "data": [
+    "system"
+  ],
+  "dockWidths": [
+    56,
+    56,
+    56
+  ],
+  "dockHeight": 1,
+  "category": "System",
+  "description": "Der belegte Arbeitsspeicher als Ring.",
+  "preview": [
+    "Arbeitsspeicher",
+    "System",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

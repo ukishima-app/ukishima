@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.music.compact",
+  "name": "Kompakter Player",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "music.compact",
+  "data": [
+    "music"
+  ],
+  "dockWidths": [
+    180,
+    260,
+    340
+  ],
+  "dockHeight": 1,
+  "category": "Musik",
+  "description": "Cover, Titel und Fortschritt. Die Tasten erscheinen, wenn du darauf zeigst.",
+  "preview": [
+    "Kompakter Player",
+    "Musik",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

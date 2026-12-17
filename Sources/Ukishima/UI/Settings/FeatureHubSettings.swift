@@ -1134,8 +1134,9 @@ private struct PermissionPortalRow: View {
             || Permissions.shared.calendarAccess == .writeOnly
         case .camera: return Permissions.shared.camera == .undetermined
         case .microphone: return Permissions.shared.microphone == .undetermined
-        case .filesAndFolders, .automationFinder, .automationPlayback, .audioCapture,
-             .appManagement: return false
+        // macOS asks for these only when the app tries; the button makes it try.
+        case .automationFinder, .automationPlayback, .audioCapture: return true
+        case .filesAndFolders, .appManagement: return false
         }
     }
 
@@ -1152,8 +1153,13 @@ private struct PermissionPortalRow: View {
         case .calendar: Permissions.shared.requestCalendar()
         case .camera: Permissions.shared.requestCamera()
         case .microphone: Permissions.shared.requestMicrophone()
-        case .filesAndFolders, .automationFinder, .automationPlayback, .audioCapture,
-             .appManagement:
+        case .automationFinder:
+            Permissions.shared.requestAutomation(of: [Permissions.AutomationTarget.finder.rawValue])
+        case .automationPlayback:
+            Permissions.shared.requestAutomation(of: NotchPreferredPlayer.known)
+        case .audioCapture:
+            AudioCapturePrompt.ask()
+        case .filesAndFolders, .appManagement:
             break
         }
     }

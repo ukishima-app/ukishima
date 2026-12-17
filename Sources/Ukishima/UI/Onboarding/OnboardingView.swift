@@ -430,7 +430,6 @@ struct PurposeStep: View {
 
 struct SelectedPermissionsStep: View {
     @ObservedObject private var l10n = L10n.shared
-    @State private var showingOtherPermissions = false
     let features: Set<AppFeature>
     let permissions: [AppPermission]
 
@@ -479,27 +478,29 @@ struct SelectedPermissionsStep: View {
             )
             .padding(.horizontal, 28)
 
-            DisclosureGroup(isExpanded: $showingOtherPermissions) {
-                VStack(alignment: .leading, spacing: 14) {
-                    PermissionsPortalSections(hub: hub,
-                                              visiblePermissions: otherPermissions)
+            if !otherPermissions.isEmpty {
+                // Always open: folded away, nobody finds these.
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(hub.onboardingOtherPermissionsTitle)
+                            .font(.headline)
+                        Text(hub.onboardingOtherPermissionsCaption)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    VStack(alignment: .leading, spacing: 14) {
+                        PermissionsPortalSections(hub: hub,
+                                                  visiblePermissions: otherPermissions)
+                    }
                 }
-                .padding(.top, 12)
-            } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(hub.onboardingOtherPermissionsTitle)
-                        .font(.headline)
-                    Text(hub.onboardingOtherPermissionsCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.primary.opacity(0.05))
+                )
+                .padding(.horizontal, 28)
             }
-            .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.primary.opacity(0.05))
-            )
-            .padding(.horizontal, 28)
 
             Text(l10n.s.permissionRestartNote)
                 .font(.caption)

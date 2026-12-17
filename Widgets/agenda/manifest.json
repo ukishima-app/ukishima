@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.agenda",
+  "name": "Nächster Termin",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "agenda",
+  "data": [
+    "calendar"
+  ],
+  "dockWidths": [
+    150,
+    270,
+    360
+  ],
+  "dockHeight": 1.45,
+  "category": "Kalender",
+  "description": "Der nächste Termin und wie viele heute noch kommen. Ein Klick zeigt alle.",
+  "preview": [
+    "Nächster Termin",
+    "Kalender",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.year",
+  "name": "Jahresfortschritt",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "year",
+  "data": [
+    "time"
+  ],
+  "dockWidths": [
+    150,
+    200,
+    260
+  ],
+  "dockHeight": 1,
+  "category": "Kalender",
+  "description": "Das Jahr als Punkte, einer pro Tag, mit den Tagen, die noch bleiben.",
+  "preview": [
+    "Jahresfortschritt",
+    "Kalender",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

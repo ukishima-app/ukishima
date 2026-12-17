@@ -504,6 +504,8 @@ enum SettingsWindowSupport {
     static let minContentHeight: Double = 528
     /// Tall default so every sidebar entry is visible on regular screens.
     static let preferredContentHeight: Double = 838
+    /// Wide default, so pages like the dock's show their previews and cards in full.
+    static let preferredContentWidth: Double = 1100
 
     static func isValidContentSize(width: Double, height: Double) -> Bool {
         width >= minContentWidth && height >= minContentHeight
@@ -512,12 +514,14 @@ enum SettingsWindowSupport {
     /// A saved size wins when it is at least the minimum (0 means unset);
     /// otherwise the tall default, capped to the screen's available height.
     static func initialContentSize(savedWidth: Double, savedHeight: Double,
-                                   availableHeight: Double) -> (width: Double, height: Double) {
+                                   availableHeight: Double,
+                                   availableWidth: Double = minContentWidth) -> (width: Double, height: Double) {
         if isValidContentSize(width: savedWidth, height: savedHeight) {
             return (savedWidth, savedHeight)
         }
         let height = min(preferredContentHeight, max(availableHeight, minContentHeight))
-        return (minContentWidth, height)
+        let width = min(preferredContentWidth, max(availableWidth, minContentWidth))
+        return (width, height)
     }
 
     /// Keep both full presentations intact. Small displays use a movable cascade

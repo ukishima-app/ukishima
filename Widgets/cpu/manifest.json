@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.cpu",
+  "name": "CPU",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "cpu",
+  "data": [
+    "system"
+  ],
+  "dockWidths": [
+    56,
+    56,
+    56
+  ],
+  "dockHeight": 1,
+  "category": "System",
+  "description": "Die Auslastung des Prozessors als Ring.",
+  "preview": [
+    "CPU",
+    "System",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

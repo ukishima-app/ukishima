@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.ram.chart",
+  "name": "Arbeitsspeicher-Verlauf",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "ram.chart",
+  "data": [
+    "system"
+  ],
+  "dockWidths": [
+    130,
+    170,
+    220
+  ],
+  "dockHeight": 1,
+  "category": "System",
+  "description": "Der belegte Arbeitsspeicher der letzten Minute als Kurve.",
+  "preview": [
+    "Arbeitsspeicher-Verlauf",
+    "System",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

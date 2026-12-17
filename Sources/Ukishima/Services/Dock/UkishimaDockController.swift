@@ -304,20 +304,10 @@ final class UkishimaDockSettings: ObservableObject {
     }
 
     /// The widgets Ukishima brings, by category, in the order the gallery shows them.
-    static let builtInWidgets: [(id: String, title: String, category: String)] = [
-        ("date", "Datum", "Kalender"), ("agenda", "Nächster Termin", "Kalender"),
-        ("upcoming", "Anstehend", "Kalender"), ("events", "Nur Termine", "Kalender"), ("daybrowser", "Tag zum Blättern", "Kalender"),
-        ("month", "Woche und Termine", "Kalender"), ("minimonth", "Monatskalender", "Kalender"),
-        ("monthdots", "Monatsfortschritt", "Kalender"), ("year", "Jahresfortschritt", "Kalender"),
-        ("music", "Musik", "Musik"), ("music.vinyl", "Plattenspieler", "Musik"),
-        ("music.tape", "Kassette", "Musik"), ("music.coverplayer", "Cover-Player", "Musik"),
-        ("music.compact", "Kompakter Player", "Musik"), ("music.cover", "Albumcover", "Musik"),
-        ("timer", "Fokus-Timer", "Fokus"),
-        ("divider", "Trenner", "Gestaltung"), ("spacer", "Abstand", "Gestaltung"),
-        ("cpu", "CPU", "System"), ("cpu.chart", "CPU-Verlauf", "System"),
-        ("ram", "Arbeitsspeicher", "System"), ("ram.chart", "Arbeitsspeicher-Verlauf", "System"),
-        ("battery", "Akku", "System"), ("disk", "Speicherplatz", "System"), ("network", "Netzwerk", "System"),
-    ]
+    /// Widgets in the gallery that Ukishima brings itself: none any more. Every
+    /// widget comes from Ichiba as a blueprint; Trenner and Abstand are part of
+    /// the dock and sit with its tools in the settings, not among the widgets.
+    static let builtInWidgets: [(id: String, title: String, category: String)] = []
 
     private init() {
         let d = Self.defaults
@@ -347,6 +337,11 @@ final class UkishimaDockSettings: ObservableObject {
             .flatMap { try? JSONDecoder().decode([String: [String: UkishimaDockDisplay]].self, from: $0) } ?? [:]
         lastLook = d.data(forKey: "lastLook")
             .flatMap { try? JSONDecoder().decode([String: UkishimaDockDisplay].self, from: $0) } ?? [:]
+        // A new installation starts with a see-through bar of milk glass.
+        if setups.isEmpty && lastLook.isEmpty && d.object(forKey: "widgetPages") == nil {
+            template.backgroundOpacity = 0.3
+            template.glass = true
+        }
     }
 
     // MARK: - Displays and setups
@@ -443,14 +438,27 @@ final class UkishimaDockSettings: ObservableObject {
         return copy
     }
 
-    /// 0.3: clocks and weather widgets became blueprints from Ichiba. Every dock
-    /// keeps them in place, with their looks and widths. Runs once; the old
-    /// settings stay beside the new ones as "backup-0.2.*".
-    func moveToBlueprints(_ map: [String: String]) {
+    /// Built-in widgets that became blueprints from Ichiba: clocks and weather
+    /// in 0.3, calendar, music, focus and system in 0.4. Every dock keeps them in
+    /// place, with their looks and widths. Each widget moves once; the settings
+    /// from before stay beside the new ones as "backup-<version>.*".
+    func moveToBlueprints(_ all: [String: String]) {
         let d = Self.defaults
-        guard !map.isEmpty, !d.bool(forKey: "blueprintsMoved") else { return }
+        var moved = Set(d.stringArray(forKey: "blueprintsMovedIDs") ?? [])
+        if d.bool(forKey: "blueprintsMoved") {
+            // 0.3 kept one flag for the clocks and weather widgets.
+            moved.formUnion(["clock", "clock.minimal", "clock.matrix", "clock.segment", "flipclock",
+                             "analogclock", "analogclock.modern", "analogclock.classic",
+                             "weather", "weather.forecast", "weather.details", "weather.sun", "weather.horizon",
+                             "weather.temp", "weather.symbol", "weather.wind", "weather.humidity"])
+        }
+        let map = all.filter { !moved.contains($0.key) }
+        guard !map.isEmpty else { return }
+        let backup = "backup-\(UkishimaVersion.current)"
         for key in ["widgetPages", "widgets", "setups", "lastLook", "widgetStyles", "widths"] {
-            if let value = d.object(forKey: key) { d.set(value, forKey: "backup-0.2.\(key)") }
+            if let value = d.object(forKey: key), d.object(forKey: "\(backup).\(key)") == nil {
+                d.set(value, forKey: "\(backup).\(key)")
+            }
         }
         func rename(_ id: String) -> String {
             let base = UkishimaWidgetID.base(id)
@@ -473,7 +481,7 @@ final class UkishimaDockSettings: ObservableObject {
         lastLook = lastLook.mapValues(move)
         widgetStyles = renameKeys(widgetStyles)
         widths = renameKeys(widths)
-        d.set(true, forKey: "blueprintsMoved")
+        d.set(Array(moved.union(map.keys)).sorted(), forKey: "blueprintsMovedIDs")
     }
 
     /// Takes a widget and all its copies out of every dock of every setup.
@@ -982,6 +990,16 @@ final class UkishimaDockController: NSObject {
         NSScreen.screens.first { $0.ukishimaNumber == number }
     }
 
+    /// Where the dock of a display sits when shown, for panels placed beside it.
+    func dockFrame(of display: String) -> NSRect? {
+        for number in placements.keys {
+            if let screen = screen(number), UkishimaDockSettings.displayID(screen) == display {
+                return frame(for: number, visible: true)
+            }
+        }
+        return nil
+    }
+
     private func frame(for number: Int, visible: Bool) -> NSRect? {
         guard let screen = screen(number), let placement = placements[number] else { return nil }
         let area = screen.frame
@@ -1025,7 +1043,9 @@ final class UkishimaDockController: NSObject {
                     ($0 is UkishimaDockPreviewWindow || $0 is UkishimaDockFolderWindow)
                         && $0.isVisible && $0.frame.insetBy(dx: -12, dy: -12).contains(point)
                 }
-            if atEdge || overDock { placement.lastNearEdge = Date() }
+            // A dock being edited stays out, with its strip of widgets above it.
+            let editing = UkishimaDockEditor.shared.isEditing(UkishimaDockSettings.displayID(screen))
+            if atEdge || overDock || editing { placement.lastNearEdge = Date() }
             let wantsShown = Date().timeIntervalSince(placement.lastNearEdge) < 0.6
             guard wantsShown != placement.shown else { continue }
             placement.shown = wantsShown

@@ -598,7 +598,7 @@ private struct IchibaDetailView: View {
             Button("Deinstallieren") { model.pendingRemoval = item }
                 .buttonStyle(IchibaPillStyle(kind: .neutral, width: IchibaStyle.buttonWidth))
         } else if let widget = item.installed {
-            Button("Im Dock anpassen") { UkishimaDockSettingsRoute.open(widget: "web.\(widget.id)") }
+            Button("Im Dock anpassen") { UkishimaDockEditor.shared.customize("web.\(widget.id)", on: UkishimaDockScreens.mainID) }
                 .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
                 .fixedSize()
             Button("Deinstallieren") { model.pendingRemoval = item }

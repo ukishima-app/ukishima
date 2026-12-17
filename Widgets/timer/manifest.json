@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.timer",
+  "name": "Fokus-Timer",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "timer",
+  "data": [
+    "time"
+  ],
+  "dockWidths": [
+    110,
+    180,
+    240
+  ],
+  "dockHeight": 1,
+  "category": "Fokus",
+  "description": "Ein Fokus-Timer mit 25 Minuten, Pause und Stopp.",
+  "preview": [
+    "Fokus-Timer",
+    "Fokus",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

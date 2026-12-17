@@ -48,7 +48,7 @@ def contents(path):
         return sorted((name, hashlib.sha256(archive.read(name)).hexdigest()) for name in archive.namelist())
 
 
-BLOCKS = {"row", "column", "text", "symbol", "figure", "spacer", "divider", "repeat", "if", "clock", "sky"}
+BLOCKS = {"row", "column", "text", "symbol", "figure", "spacer", "divider", "repeat", "if", "clock", "sky", "native"}
 KEYS = BLOCKS | {"spacing", "align", "padding", "size", "min", "weight", "color", "digits", "frame", "then", "else"}
 WHEN = {"vertical", "width", "density"}
 

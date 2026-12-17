@@ -408,6 +408,29 @@ final class Permissions: ObservableObject {
         open(pane: "Privacy_Automation")
     }
 
+    /// Asks macOS for automation of the given apps; macOS shows its own prompt
+    /// once per app. Only running apps can be asked. When none could be asked,
+    /// or one was refused earlier (macOS never asks twice), Settings opens.
+    func requestAutomation(of bundleIDs: [String]) {
+        let running = bundleIDs.filter { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
+        DispatchQueue.global(qos: .userInitiated).async {
+            var needsSettings = running.isEmpty
+            for bundleID in running {
+                var descriptor = AEAddressDesc()
+                let created = bundleID.withCString { pointer in
+                    AECreateDesc(typeApplicationBundleID, pointer, bundleID.utf8.count, &descriptor)
+                }
+                guard created == noErr else { continue }
+                let status = AEDeterminePermissionToAutomateTarget(&descriptor, typeWildCard, typeWildCard, true)
+                AEDisposeDesc(&descriptor)
+                if status == OSStatus(errAEEventNotPermitted) { needsSettings = true }
+            }
+            DispatchQueue.main.async {
+                if needsSettings { Permissions.shared.openAutomationSettings() }
+            }
+        }
+    }
+
     func openAudioCaptureSettings() {
         open(pane: "Privacy_AudioCapture")
     }

@@ -52,6 +52,10 @@ struct UkishimaBlueprintWidget: View {
         // A clock or the horizon is drawn by Ukishima as a whole.
         if let clock = view["clock"] as? [String: Any] { return .native(Self.clockID(clock, builtIn: manifest.builtIn)) }
         if view["sky"] != nil { return .native("weather.horizon") }
+        // A widget Ukishima draws as a whole, with its own data: calendar, music, system.
+        if let native = view["native"] as? String {
+            return UkishimaBlueprints.nativeViews.contains(native) ? .native(native) : manifest.builtIn.map(Plan.native) ?? .unreadable
+        }
         if usesWeather && weather.report == nil { return .blocks(AnyView(waiting)) }
         var budget = Self.nodeLimit
         do {

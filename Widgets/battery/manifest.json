@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.battery",
+  "name": "Akku",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "battery",
+  "data": [
+    "system"
+  ],
+  "dockWidths": [
+    56,
+    56,
+    56
+  ],
+  "dockHeight": 1,
+  "category": "System",
+  "description": "Der Akkustand als Ring, mit Blitz beim Laden.",
+  "preview": [
+    "Akku",
+    "System",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

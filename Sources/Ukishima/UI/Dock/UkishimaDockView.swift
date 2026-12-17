@@ -108,6 +108,7 @@ struct UkishimaDockView: View {
     let onSize: (CGSize) -> Void
     @ObservedObject private var apps = UkishimaDockApps.shared
     @ObservedObject private var settings = UkishimaDockSettings.shared
+    @ObservedObject private var editor = UkishimaDockEditor.shared
     @ObservedObject private var store = UkishimaWidgetStore.shared
     @ObservedObject private var windows = UkishimaDockWindows.shared
     @ObservedObject private var driveDrag = DriveDrag.shared
@@ -159,6 +160,11 @@ struct UkishimaDockView: View {
                 case .folder(let folder, let contents): UkishimaDockFolderButton(folder: folder, apps: contents, edge: edge)
                 }
             }
+            if !plan.hasWidgets && editor.isEditing(display) {
+                // Editing a dock without widgets: a place for the first one.
+                if plan.apps { divider(icon) }
+                UkishimaDockEmptyDropZone(display: display, vertical: vertical)
+            }
             if plan.hasWidgets {
                 if plan.apps { divider(icon) }
                 if toolbarOn && widgetsOnly {
@@ -167,6 +173,11 @@ struct UkishimaDockView: View {
                         .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
                 } else {
                     pager(plan)
+                }
+                if editor.isEditing(display) && editor.newPage {
+                    // "Neue Seite" while editing: the place for the first widget of the next page.
+                    UkishimaDockEmptyDropZone(display: display, vertical: vertical, newPage: true)
+                        .transition(.opacity.combined(with: .scale(scale: 0.95)))
                 }
             }
             if widgetsOnly && (plan.toolbarKey || plan.appsKey || plan.ichibaKey) {
@@ -249,10 +260,14 @@ struct UkishimaDockView: View {
         let current = min(max(0, settings.widgetPage[display] ?? 0), count - 1)
         // Each page is as long as its own widgets; the dock grows and shrinks with it as pages turn.
         let span = plan.pageLength(plan.pages[current])
+        let editing = editor.isEditing(display)
         let content = ZStack {
             stack {
                 ForEach(plan.pages[current], id: \.self) { id in
-                    widget(id, width: plan.width(of: id)).contextMenu { widgetMenu(id) }
+                    widget(id, width: plan.width(of: id))
+                        .contextMenu { widgetMenu(id) }
+                        .overlay { if editing { UkishimaDockEditOverlay(id: id, display: display, vertical: vertical) } }
+                        .modifier(UkishimaDockWiggle(active: editing))
                 }
             }
             .id(current)
@@ -260,6 +275,12 @@ struct UkishimaDockView: View {
         }
         .frame(width: vertical ? nil : span, height: vertical ? span : nil)
         .clipped()
+        // While editing, a widget dropped beside the others goes to the end of the page.
+        .dropDestination(for: String.self) { items, _ in
+            guard editing, let payload = items.first else { return false }
+            UkishimaDockEditor.shared.dropAtEnd(payload, on: display)
+            return true
+        }
         .background(UkishimaDockSwipeArea { step, area, dock in
             turnPage(by: step, count: count)
             UkishimaDockPagePill.shared.flash(count: count, current: min(max(0, settings.widgetPage[display] ?? 0), count - 1),
@@ -299,6 +320,8 @@ struct UkishimaDockView: View {
     }
 
     @ViewBuilder private func widgetMenu(_ id: String) -> some View {
+        Button("Widgets bearbeiten …") { UkishimaDockEditor.shared.begin(on: display) }
+        Divider()
         if !vertical {
             Menu("Breite") {
                 ForEach(UkishimaDockWidth.allCases) { width in
@@ -328,7 +351,7 @@ struct UkishimaDockView: View {
             Button("Neue Seite") { settings.moveWidget(id, toPage: look.widgetPages.count, on: display) }
         }
         Divider()
-        Button("Anpassen …") { UkishimaDockSettingsRoute.open(widget: id) }
+        Button("Anpassen …") { UkishimaDockEditor.shared.customize(id, on: display) }
         Button("Aus dem Dock entfernen") { settings.toggleWidget(id, on: display) }
     }
 
@@ -337,7 +360,10 @@ struct UkishimaDockView: View {
         let settings = UkishimaDockSettings.shared
         let display = self.display
         let look = settings.display(display)
-        var items: [NSMenuItem] = []
+        var items: [NSMenuItem] = [
+            UkishimaClosureMenuItem("Widgets bearbeiten …") { UkishimaDockEditor.shared.begin(on: display) },
+            .separator(),
+        ]
         if !vertical {
             let widths = NSMenuItem(title: "Breite", action: nil, keyEquivalent: "")
             let menu = NSMenu()
@@ -372,7 +398,7 @@ struct UkishimaDockView: View {
         pages.submenu = pageMenu
         items.append(pages)
         items.append(.separator())
-        items.append(UkishimaClosureMenuItem("Anpassen …") { UkishimaDockSettingsRoute.open(widget: id) })
+        items.append(UkishimaClosureMenuItem("Anpassen …") { UkishimaDockEditor.shared.customize(id, on: display) })
         if let web = store.widgets.first(where: { "web.\($0.id)" == UkishimaWidgetID.base(id) }) {
             items.append(UkishimaClosureMenuItem("Im Ichiba zeigen") {
                 IchibaWindowController.shared.show(tab: .installed, detail: web.appID ?? web.manifest.id)

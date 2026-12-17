@@ -19,11 +19,27 @@ enum UkishimaBlueprints {
     }
 
     /// Width in the dock from the blueprint's manifest, at the given icon size.
+    /// One that stands for a built-in widget stacks into two rows in a roomy
+    /// dock like it, so it needs less width there.
     static func dockWidth(_ dockID: String, _ width: UkishimaDockWidth, icon: CGFloat) -> CGFloat? {
-        guard let widths = widget(for: dockID)?.manifest.dockWidths, widths.count == 3 else { return nil }
+        guard let manifest = widget(for: dockID)?.manifest,
+              let widths = manifest.dockWidths, widths.count == 3 else { return nil }
         let index = UkishimaDockWidth.allCases.firstIndex(of: width) ?? 1
-        return (CGFloat(widths[index]) * icon / 56).rounded()
+        let stacks = manifest.builtIn.map { DockWidgetWidths.stacks($0, width, icon: icon) } ?? false
+        return (CGFloat(widths[index]) * icon / 56 * (stacks ? 0.62 : 1)).rounded()
     }
+
+    /// The widgets Ukishima draws as a whole, which a blueprint can name with
+    /// "native": everything it brought itself except divider and spacer.
+    static let nativeViews: Set<String> = [
+        "clock", "clock.minimal", "clock.matrix", "clock.segment", "flipclock",
+        "analogclock", "analogclock.modern", "analogclock.classic",
+        "date", "agenda", "upcoming", "events", "daybrowser", "month", "minimonth", "monthdots", "year",
+        "weather", "weather.forecast", "weather.details", "weather.sun", "weather.horizon",
+        "weather.temp", "weather.symbol", "weather.wind", "weather.humidity",
+        "music", "music.vinyl", "music.tape", "music.coverplayer", "music.compact", "music.cover",
+        "timer", "cpu", "cpu.chart", "ram", "ram.chart", "battery", "disk", "network",
+    ]
 
     static func dockHeight(_ dockID: String) -> CGFloat? {
         guard let widget = widget(for: dockID) else { return nil }

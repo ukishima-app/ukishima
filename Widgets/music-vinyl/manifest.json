@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.music.vinyl",
+  "name": "Plattenspieler",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "music.vinyl",
+  "data": [
+    "music"
+  ],
+  "dockWidths": [
+    70,
+    280,
+    360
+  ],
+  "dockHeight": 1,
+  "category": "Musik",
+  "description": "Die Platte dreht sich, solange Musik läuft; der Tonarm schwenkt beim Abspielen auf.",
+  "preview": [
+    "Plattenspieler",
+    "Musik",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

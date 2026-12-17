@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.upcoming",
+  "name": "Anstehend",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "upcoming",
+  "data": [
+    "calendar"
+  ],
+  "dockWidths": [
+    160,
+    260,
+    340
+  ],
+  "dockHeight": 1.45,
+  "category": "Kalender",
+  "description": "Das heutige Datum und daneben die nächsten Termine.",
+  "preview": [
+    "Anstehend",
+    "Kalender",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

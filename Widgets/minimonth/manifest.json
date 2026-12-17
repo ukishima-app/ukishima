@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.minimonth",
+  "name": "Monatskalender",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "minimonth",
+  "data": [
+    "time"
+  ],
+  "dockWidths": [
+    120,
+    200,
+    250
+  ],
+  "dockHeight": 1.6,
+  "category": "Kalender",
+  "description": "Der Monat als Raster mit dem heutigen Tag. In kleinen Docks die Wochen um heute.",
+  "preview": [
+    "Monatskalender",
+    "Kalender",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

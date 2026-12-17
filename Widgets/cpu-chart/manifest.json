@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.cpu.chart",
+  "name": "CPU-Verlauf",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "cpu.chart",
+  "data": [
+    "system"
+  ],
+  "dockWidths": [
+    130,
+    170,
+    220
+  ],
+  "dockHeight": 1,
+  "category": "System",
+  "description": "Die Auslastung des Prozessors der letzten Minute als Kurve.",
+  "preview": [
+    "CPU-Verlauf",
+    "System",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

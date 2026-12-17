@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-17
+
+### Added
+- Dock: edit the widgets right in the dock: "Widgets bearbeiten" in a widget's menu or in the settings makes them wiggle; drag them to another place, remove them with the minus, and click or drag new ones in from a strip of every widget above the dock; Esc or "Fertig" ends it
+- Dock: while editing, "Neue Seite" starts a page with the next widget, and Trenner and Abstand sit in the strip as the dock's tools
+- Dock: while editing, a click on a widget sets its colours, variant and width right above the dock; "Anpassen …" in a widget's menu, the settings and Ichiba open the same card
+- Settings: "Anfragen" for Finder automation, playback automation and app audio, so macOS shows its prompt without a detour through System Settings
+
+### Changed
+- Ichiba: the calendar, music, focus timer and system widgets are blueprints now too, 23 of them; each one installs, updates and uninstalls on its own
+- Dock: these widgets move over to their blueprints by themselves, in the same place and with the same colours, without the internet
+- Ichiba and the widget gallery no longer list Trenner and Abstand; they are part of the dock and come in as its tools while editing
+- Settings: the widget page shows what each dock holds and opens editing in the dock; the second gallery and the drag targets there are gone
+- Settings: a widget's look is no longer set in a sheet in the dock's settings, only at the dock
+- Tour: "Dynamic Island einschalten" turns the island on in one step; the Ichiba and everyday tools steps only explain, the features are chosen in the step after
+- Tour and settings: the further permissions are always open, no longer folded away
+
+### Fixed
+- Settings: the window opens wide enough on the first start, so the dock's preview and cards show in full
+- Tour: a step about a feature offers to turn it on or set it up, opens the right place in the settings and moves on; "Schritt überspringen" below goes on without it
+- Tour: the dock step sets how see-through the dock is and whether it is milk glass
+- Dock: a new installation starts see-through (30 %) with milk glass
+- Settings: settings that turn something on or off are switches on every page, no longer check boxes
+- Tour: "Werkzeugleiste einschalten" turns the toolbar on for the main display and opens the settings right at it
+- Dock: "100%" fits inside the small CPU, memory and battery rings
+
 ## [0.3.0] - 2026-12-16
 
 ### Added

@@ -296,8 +296,22 @@ struct UkishimaDockRing: View {
                     .animation(.easeOut(duration: 0.4), value: value)
                 VStack(spacing: 0) {
                     Image(systemName: symbol).font(.system(size: icon * 0.14, weight: .semibold)).foregroundStyle(look.symbolColor(tint))
-                    Text(kind == "battery" && metrics.battery == nil ? "–" : "\(Int((value * 100).rounded()))%")
-                        .font(.system(size: icon * 0.2, weight: .bold).monospacedDigit())
+                    // The percent sign smaller, and the line shrinks a little if it must:
+                    // "100%" fits inside the ring like "14%".
+                    Group {
+                        if kind == "battery" && metrics.battery == nil {
+                            Text("–").font(.system(size: icon * 0.2, weight: .bold))
+                        } else {
+                            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                                Text("\(Int((value * 100).rounded()))")
+                                    .font(.system(size: icon * 0.2, weight: .bold).monospacedDigit())
+                                Text("%").font(.system(size: icon * 0.12, weight: .semibold))
+                            }
+                        }
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: icon * 0.48)
                 }
             }
             .padding(DockMetrics.inset(icon))

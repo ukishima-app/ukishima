@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.network",
+  "name": "Netzwerk",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "network",
+  "data": [
+    "system"
+  ],
+  "dockWidths": [
+    110,
+    150,
+    210
+  ],
+  "dockHeight": 1,
+  "category": "System",
+  "description": "Wie schnell gerade geladen und gesendet wird.",
+  "preview": [
+    "Netzwerk",
+    "System",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

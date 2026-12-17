@@ -8,7 +8,8 @@ import SwiftUI
 /// top, a short text below and, where it helps, a jump to the right settings.
 /// On the first start it is also the setup: language, features, permissions.
 enum UkishimaTourStep: Int, CaseIterable {
-    case welcome, menuBar, island, dock, widgets, toolbar, ichiba, tools, features, permissions, done
+    // Everything about the dock first, then the island in the notch.
+    case welcome, menuBar, dock, toolbar, widgets, ichiba, island, tools, features, permissions, done
 
     /// Steps that show a setup form in place of the picture and text.
     var isSetup: Bool { self == .features || self == .permissions }
@@ -41,11 +42,11 @@ enum UkishimaTourStep: Int, CaseIterable {
             return tourText("Rund um die Kamera zeigt Ukishima Timer, Musik und Hinweise. Fährst du mit der Maus darauf, öffnet sich die Insel mit mehr Inhalt.",
                      "Around the camera, Ukishima shows timers, music and alerts. Move the pointer onto it and the island opens with more.")
         case .dock:
-            return tourText("Ein eigenes Dock für Apps und Widgets, an jedem Bildschirmrand und auf jedem Monitor. Größe, Glas und Verhalten stellst du in den Einstellungen ein.",
-                     "A dock of its own for apps and widgets, on any screen edge and any display. Size, glass and behavior are in Settings.")
+            return tourText("Ein eigenes Dock für Apps und Widgets, an jedem Bildschirmrand und auf jedem Monitor. Deckkraft und Milchglas stellst du gleich hier ein, Größe und Verhalten in den Einstellungen.",
+                     "A dock of its own for apps and widgets, on any screen edge and any display. Set opacity and frosted glass right here, size and behavior in Settings.")
         case .widgets:
-            return tourText("Uhren, Kalender, Wetter, Musik und Systemwerte ziehst du in die Leisten. Ein Klick auf ein Widget öffnet Farben, Varianten und Breite, auf Wunsch für jeden Monitor einzeln.",
-                     "Drag clocks, calendars, weather, music and system stats into the bars. Click a widget for colors, variants and width, for each display if you like.")
+            return tourText("Uhren, Kalender, Wetter, Musik und Systemwerte ordnest du direkt im Dock an. Dort fügst du Widgets hinzu, verschiebst sie und passt Farben und Breite an. Später kommst du über einen Rechtsklick auf ein Widget und „Widgets bearbeiten“ wieder dorthin.",
+                     "Arrange clocks, calendars, weather, music and system stats right in the dock. Add widgets there, move them and set their colors and width. Later, right-click a widget and choose Edit Widgets to get back.")
         case .toolbar:
             return tourText("Über dem Dock kann eine zweite Reihe liegen: Bildschirmfoto, Farbpipette, Musiksteuerung und mehr, jeweils einen Klick entfernt.",
                      "A second row can sit above the dock: screenshot, color picker, music controls and more, one click away.")
@@ -53,8 +54,8 @@ enum UkishimaTourStep: Int, CaseIterable {
             return tourText("Ichiba (市場) heißt Markt. Hier findest du alle Widgets nach Kategorien und lädst neue Widgets und Erweiterungen dazu.",
                      "Ichiba (市場) means market. It lists every widget by category and lets you add new widgets and extensions.")
         case .tools:
-            return tourText("Bildschirmfotos, Bildschirmaufnahmen, Zwischenablage, Fensteranordnung, Befehlsleiste und vieles mehr. Du entscheidest, welche Funktionen aktiv sind.",
-                     "Screenshots, screen recording, clipboard, window layouts, a command bar and much more. You decide which features are on.")
+            return tourText("Bildschirmfotos, Bildschirmaufnahmen, Zwischenablage, Fensteranordnung, Befehlsleiste und vieles mehr. Im nächsten Schritt wählst du aus, welche Funktionen aktiv sind.",
+                     "Screenshots, screen recording, clipboard, window layouts, a command bar and much more. In the next step you choose which features are on.")
         case .features:
             return tourText("Wähle, welche Funktionen Ukishima mitbringt.", "Choose the features Ukishima brings along.")
         case .permissions:
@@ -66,33 +67,55 @@ enum UkishimaTourStep: Int, CaseIterable {
         }
     }
 
-    /// The jump to the settings this step talks about, if there is one.
+    /// What this step offers in place of "Fortfahren": it turns the feature on
+    /// where it can, opens the right place in the settings and moves on.
     @MainActor var actionTitle: String? {
         switch self {
-        case .island: return tourText("Dynamic Island einrichten", "Set up Dynamic Island")
-        case .dock: return tourText("Dock einrichten", "Set up the dock")
-        case .widgets: return tourText("Widgets anordnen", "Arrange widgets")
+        case .island: return tourText("Dynamic Island einschalten", "Turn on Dynamic Island")
+        case .dock: return tourText("Dock einschalten", "Turn on the dock")
+        case .widgets: return tourText("Im Dock anordnen", "Arrange in the dock")
         case .toolbar: return tourText("Werkzeugleiste einschalten", "Turn on the toolbar")
-        case .ichiba: return tourText("Ichiba öffnen", "Open Ichiba")
-        case .tools: return tourText("Funktionen auswählen", "Choose features")
         default: return nil
+        }
+    }
+
+    @MainActor var actionSymbol: String {
+        switch self {
+        case .dock, .toolbar, .island: return "power"
+        case .widgets: return "square.and.pencil"
+        case .ichiba: return "storefront"
+        default: return "arrow.up.forward.app"
         }
     }
 
     @MainActor func runAction() {
         switch self {
         case .island:
-            SettingsRouter.shared.page = .notch
-            appDelegate()?.openSettingsWindow()
-        case .dock, .toolbar:
-            UkishimaDockSettingsRoute.open(tab: .layout)
+            // One step: install the feature if it was removed and switch the island on. No jump to the settings.
+            let defaults = UserDefaults.standard
+            defaults.set(true, forKey: AppFeature.notch.availabilityKey)
+            defaults.set(true, forKey: DefaultsKey.notchEnabled)
+            NotchService.shared.syncWithPreferences()
+        case .dock:
+            // Only turns the dock on; its look is set right here in the tour, so no jump to the settings.
+            UkishimaDockSettings.shared.enabled = true
+        case .toolbar:
+            // The toolbar sits above the dock on the main display, so the dock comes on with it.
+            let settings = UkishimaDockSettings.shared
+            settings.enabled = true
+            // The main display, the one the settings show first, with the dock at the bottom.
+            let main = UkishimaDockScreens.mainID
+            settings.update(main) { look in
+                look.shown = true
+                look.edge = .bottom
+                look.toolbar = true
+            }
+            UkishimaDockSettingsRoute.open(tab: .layout, anchor: "toolbar")
         case .widgets:
-            UkishimaDockSettingsRoute.open(tab: .widgets)
+            // Right in the dock of the main display: the widgets wiggle, the strip of all widgets opens above.
+            UkishimaDockEditor.shared.begin(on: UkishimaDockScreens.mainID)
         case .ichiba:
             IchibaWindowController.shared.show()
-        case .tools:
-            SettingsRouter.shared.page = .features
-            appDelegate()?.openSettingsWindow()
         default:
             break
         }
@@ -199,9 +222,8 @@ struct UkishimaTourView: View {
                 .pickerStyle(.menu)
                 .fixedSize()
                 .padding(.top, 12)
-            } else if let action = step.actionTitle {
-                Button(action) { step.runAction() }
-                    .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
+            } else if step == .dock {
+                UkishimaTourDockLook()
                     .padding(.top, 12)
             }
         }
@@ -244,29 +266,42 @@ struct UkishimaTourView: View {
         .accessibilityLabel(tourText("Schritt \(index + 1) von \(steps.count)", "Step \(index + 1) of \(steps.count)"))
     }
 
-    /// Room for the longest label, such as "Ukishima öffnen"; both buttons share it.
-    private static let navWidth: CGFloat = 184
+    /// Room for the longest label, such as "Werkzeugleiste einschalten"; three
+    /// buttons of this width and their gaps fill the 764 points between the margins.
+    private static let navWidth: CGFloat = 244
 
     private var navigation: some View {
-        ZStack {
-            HStack {
-                Button { go(-1) } label: { Label(l10n.s.obBack, systemImage: "arrow.left") }
-                    .buttonStyle(IchibaPillStyle(kind: .neutral, width: Self.navWidth))
-                    .opacity(index == 0 ? 0 : 1)
-                    .disabled(index == 0)
-                Spacer()
-                Button { step == .done ? done() : go(1) } label: {
-                    if step == .done { Text(l10n.s.obStart) } else { Label(l10n.s.obContinue, systemImage: "arrow.right") }
-                }
-                .buttonStyle(IchibaPillStyle(kind: .primary, width: Self.navWidth))
-                .keyboardShortcut(.defaultAction)
-            }
+        VStack(spacing: 14) {
             if !step.isSetup && step != .done {
                 // In the first setup, skipping the tour still leads to features and permissions.
                 Button(tourText("Tour überspringen", "Skip the tour")) { onboarding ? jump(to: .features) : done() }
                     .buttonStyle(.plain)
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 16) {
+                Button { go(-1) } label: { Label(l10n.s.obBack, systemImage: "arrow.left") }
+                    .buttonStyle(IchibaPillStyle(kind: .neutral, width: Self.navWidth))
+                    .opacity(index == 0 ? 0 : 1)
+                    .disabled(index == 0)
+                if step.actionTitle != nil {
+                    // A step about a feature: skip it, or turn it on and go on.
+                    Button { go(1) } label: { Label(tourText("Schritt überspringen", "Skip this step"), systemImage: "forward") }
+                        .buttonStyle(IchibaPillStyle(kind: .neutral, width: Self.navWidth))
+                } else {
+                    Spacer(minLength: 0)
+                }
+                if let action = step.actionTitle {
+                    Button { step.runAction(); go(1) } label: { Label(action, systemImage: step.actionSymbol) }
+                        .buttonStyle(IchibaPillStyle(kind: .primary, width: Self.navWidth))
+                        .keyboardShortcut(.defaultAction)
+                } else {
+                    Button { step == .done ? done() : go(1) } label: {
+                        if step == .done { Text(l10n.s.obStart) } else { Label(l10n.s.obContinue, systemImage: "arrow.right") }
+                    }
+                    .buttonStyle(IchibaPillStyle(kind: .primary, width: Self.navWidth))
+                    .keyboardShortcut(.defaultAction)
+                }
             }
         }
     }
@@ -294,6 +329,38 @@ struct UkishimaTourView: View {
     private func done() {
         index = 0
         finish()
+    }
+}
+
+/// The dock's look on the main display, right in the tour: how see-through, and milk glass.
+private struct UkishimaTourDockLook: View {
+    @ObservedObject private var settings = UkishimaDockSettings.shared
+
+    private var display: String? {
+        UkishimaDockScreens.mainID.isEmpty ? nil : UkishimaDockScreens.mainID
+    }
+
+    var body: some View {
+        if let display {
+            let look = settings.display(display)
+            HStack(spacing: 24) {
+                HStack(spacing: 8) {
+                    Text(tourText("Deckkraft", "Opacity")).foregroundStyle(.secondary)
+                    Slider(value: Binding(get: { look.opacity },
+                                          set: { value in settings.update(display) { $0.backgroundOpacity = value } }),
+                           in: 0.3...1)
+                        .frame(width: 150)
+                        .accessibilityLabel(tourText("Deckkraft", "Opacity"))
+                    Text("\(Int((look.opacity * 100).rounded())) %").monospacedDigit().foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .trailing)
+                }
+                Toggle(tourText("Milchglas", "Milk glass"), isOn: Binding(get: { look.usesGlass },
+                                                                         set: { value in settings.update(display) { $0.glass = value } }))
+                    .toggleStyle(.switch)
+                    .foregroundStyle(.secondary)
+            }
+            .font(.system(size: 13))
+        }
     }
 }
 
@@ -527,11 +594,15 @@ private struct TourIslandPill: View {
 /// A Ukishima dock: app icons from this Mac, still pictures of the flip clock,
 /// weather and music widgets (not live, so the tour always looks the same)
 /// and the dock's own tiles, scaled to fit the stage.
-private struct TourDockBar: View {
+struct TourDockBar: View {
     var maxWidth: CGFloat = 760
     /// The toolbar step: the key row on top and no widgets, like the dock with its toolbar on.
     var showsToolbar = false
+    /// The look to draw; the main display's when nil. The settings pass the display they show.
+    var look: UkishimaDockDisplay? = nil
     @State private var natural = CGSize.zero
+    /// The main display's dock look, so the picture follows the opacity and glass set in the tour or the settings.
+    @ObservedObject private var settings = UkishimaDockSettings.shared
     private let icon: CGFloat = 52
     private let apps = ["/System/Library/CoreServices/Finder.app", "/Applications/Safari.app",
                         "/System/Applications/Mail.app", "/System/Applications/Calendar.app"]
@@ -559,7 +630,7 @@ private struct TourDockBar: View {
         .padding(.horizontal, 12)
         .padding(.top, 10)
         .padding(.bottom, 14)
-        .background(Color(white: 0.42).opacity(0.9), in: RoundedRectangle(cornerRadius: icon * 0.25 + 12, style: .continuous))
+        .background { UkishimaDockPreviewBar(look: look ?? settings.display(UkishimaDockScreens.mainID), cornerRadius: icon * 0.25 + 12) }
         .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
         .environment(\.colorScheme, .dark)
         .environment(\.dockIcon, icon)

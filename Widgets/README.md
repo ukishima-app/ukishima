@@ -139,7 +139,7 @@ through Ichiba, apart from Ukishima itself.
 | Field | Meaning |
 |---|---|
 | `kind` | `"blueprint"` |
-| `data` | Data services the widget reads: `weather`, or `time` for a `clock` |
+| `data` | Data the widget shows: `weather`, `time`, `calendar`, `music`, `system`; Ichiba lists it before installing |
 | `dockWidths` | Width in the dock for narrow, normal and wide, in points at an icon size of 56 |
 | `dockHeight` | Height in a vertical dock as a multiple of the icon size, 1 by default |
 | `tintable` | Offers "colour of the sky" in the widget's style (weather) |
@@ -187,6 +187,7 @@ smallest size in points.
 | `if` | draws `then` when the condition holds, otherwise `else`; the condition is a `when` object or a template that must not be empty |
 | `clock` | a native clock, as the whole view: `face` (`standard`, `minimal`, `matrix`, `segment`, `flip`, `analog`), `dial` (`minimal`, `modern`, `classic`) |
 | `sky` | the sky of the moment with the sun on its arc, as the whole view: `{}` |
+| `native` | a widget Ukishima draws itself, as the whole view, with its own data: `"agenda"`, `"music.vinyl"`, `"cpu.chart"` and the other built-in names |
 
 Every block also takes `frame` (`"fill"` to share the row's width equally). `spacer`
 and `divider` take an empty object: `{"spacer": {}}`. A `count` per width takes

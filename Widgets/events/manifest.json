@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.events",
+  "name": "Nur Termine",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "events",
+  "data": [
+    "calendar"
+  ],
+  "dockWidths": [
+    140,
+    240,
+    330
+  ],
+  "dockHeight": 1.45,
+  "category": "Kalender",
+  "description": "Die nächsten Termine mit Farbe und Uhrzeit, ohne Datum.",
+  "preview": [
+    "Nur Termine",
+    "Kalender",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

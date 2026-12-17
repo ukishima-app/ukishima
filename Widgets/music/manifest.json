@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.music",
+  "name": "Musik",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "music",
+  "data": [
+    "music"
+  ],
+  "dockWidths": [
+    150,
+    290,
+    380
+  ],
+  "dockHeight": 1,
+  "category": "Musik",
+  "description": "Was gerade läuft, mit Cover, Fortschritt und Steuerung.",
+  "preview": [
+    "Musik",
+    "Musik",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

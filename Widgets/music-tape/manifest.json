@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.music.tape",
+  "name": "Kassette",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "music.tape",
+  "data": [
+    "music"
+  ],
+  "dockWidths": [
+    92,
+    300,
+    380
+  ],
+  "dockHeight": 1,
+  "category": "Musik",
+  "description": "Eine Kassette mit dem Titel auf dem Etikett; das Band wandert von Spule zu Spule.",
+  "preview": [
+    "Kassette",
+    "Musik",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

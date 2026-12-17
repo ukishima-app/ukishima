@@ -25,10 +25,18 @@ final class UkishimaDockSettingsRoute: ObservableObject {
     static let shared = UkishimaDockSettingsRoute()
     @Published var tab: UkishimaDockSettingsTab?
     @Published var widget: String?
+    /// A card to scroll to, such as "toolbar"; always on the main display's settings.
+    @Published var anchor: String?
 
-    static func open(tab: UkishimaDockSettingsTab? = nil, widget: String? = nil) {
+    static func open(tab: UkishimaDockSettingsTab? = nil, widget: String? = nil, anchor: String? = nil) {
+        // A widget's look is set at the dock itself, not in the settings.
+        if let widget {
+            UkishimaDockEditor.shared.customize(widget, on: UkishimaDockScreens.mainID)
+            return
+        }
         shared.tab = widget == nil ? tab : .widgets
         shared.widget = widget
+        shared.anchor = anchor
         SettingsRouter.shared.page = .ukishimaDock
         appDelegate()?.openSettingsWindow()
     }
@@ -48,11 +56,6 @@ private enum UkishimaDockSection: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// A widget the editor sheet is open for.
-private struct EditedWidget: Identifiable {
-    let id: String
-}
-
 struct UkishimaDockSettingsPage: View {
     @ObservedObject private var settings = UkishimaDockSettings.shared
     @ObservedObject private var route = UkishimaDockSettingsRoute.shared
@@ -60,7 +63,6 @@ struct UkishimaDockSettingsPage: View {
     /// Within "Bildschirme": the look or the widgets of the chosen display.
     @State private var tab: UkishimaDockSettingsTab = .layout
     @State private var selected = UkishimaDockScreens.mainID
-    @State private var edited: EditedWidget?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -93,13 +95,14 @@ struct UkishimaDockSettingsPage: View {
                 .labelsHidden()
                 .fixedSize()
             }
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     switch section {
                     case .screens:
                         if !look.shown { UkishimaDockOffNotice(display: selected) }
                         if tab == .widgets {
-                            UkishimaDockWidgetsTab(selected: $selected, edit: { edited = EditedWidget(id: $0) })
+                            UkishimaDockWidgetsTab(selected: $selected, edit: { UkishimaDockEditor.shared.customize($0, on: selected) })
                         } else {
                             UkishimaDockLayoutTab(selected: $selected)
                         }
@@ -111,17 +114,28 @@ struct UkishimaDockSettingsPage: View {
                 .padding(.bottom, 22)
             }
             .id("\(section)|\(tab)")
+            .onAppear { scrollToAnchor(proxy) }
+            .onChange(of: route.anchor) { _, _ in scrollToAnchor(proxy) }
+            }
         }
         .padding(.horizontal, 22).padding(.top, 22)
-        .sheet(item: $edited) { widget in
-            UkishimaWidgetEditorSheet(id: widget.id, display: selected)
-        }
         .onAppear(perform: consumeRoute)
         .onChange(of: route.tab) { _, _ in consumeRoute() }
         .onChange(of: route.widget) { _, _ in consumeRoute() }
     }
 
     private var look: UkishimaDockDisplay { settings.display(selected) }
+
+    /// A jump from the tour: the main display, the card it talks about at the top.
+    private func scrollToAnchor(_ proxy: ScrollViewProxy) {
+        guard let anchor = route.anchor else { return }
+        selected = UkishimaDockScreens.mainID
+        // After the page has switched to its tab and laid out the cards.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo(anchor, anchor: .top) }
+            route.anchor = nil
+        }
+    }
 
     private func title(of section: UkishimaDockSection) -> String {
         switch section {
@@ -145,7 +159,7 @@ struct UkishimaDockSettingsPage: View {
         if let widget = route.widget {
             show(.widgets)
             route.widget = nil
-            DispatchQueue.main.async { edited = EditedWidget(id: widget) }
+            UkishimaDockEditor.shared.customize(widget, on: selected)
         }
     }
 
@@ -387,6 +401,7 @@ private struct UkishimaDockLayoutTab: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .disabled(!look.shown)
+        .id("toolbar")
 
         SettingsCard(title: "Hintergrund") {
             UkishimaBackgroundPreview(look: look)
@@ -407,6 +422,7 @@ private struct UkishimaDockLayoutTab: View {
             }
         }
         .disabled(!look.shown)
+        .id("background")
     }
 
     private func binding<Value>(_ path: WritableKeyPath<UkishimaDockDisplay, Value>, relayout: Bool = false) -> Binding<Value> {
@@ -444,7 +460,13 @@ private struct UkishimaDockWidgetsTab: View {
                         .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
                 }
             }
-            UkishimaDockLayoutTools(display: selected)
+            SettingsRow(symbol: "hand.draw", title: "Im Dock bearbeiten",
+                        caption: "Widgets direkt im Dock hinzufügen, verschieben und entfernen, mit allen Widgets, Trenner und Abstand in einer Leiste darüber. Auch per Rechtsklick auf ein Widget im Dock.") {
+                Button { UkishimaDockEditor.shared.begin(on: selected) } label: { Label("Bearbeiten", systemImage: "square.and.pencil") }
+                    .buttonStyle(IchibaPillStyle(kind: .primary, width: 160))
+            }
+            .disabled(!look.shown || !look.showsWidgets)
+            // What the dock holds now, page by page; adding, moving and removing happen in the dock itself.
             ForEach(Array(look.widgetPages.enumerated()), id: \.offset) { index, page in
                 VStack(alignment: .leading, spacing: 6) {
                     if look.widgetPages.count > 1 {
@@ -453,27 +475,9 @@ private struct UkishimaDockWidgetsTab: View {
                     UkishimaDockPageStrip(widgets: page, page: index, display: selected, edit: edit)
                 }
             }
-            UkishimaDockNewPageDrop(page: look.widgetPages.count, display: selected)
-            Text("Ein Klick passt ein Widget an, Ziehen ordnet es um oder legt es auf eine andere Seite. Entfernen über das Minus, das beim Darüberfahren erscheint.")
+            Text("Ein Klick auf ein Widget öffnet seine Farben, Variante und Breite direkt am Dock. Dort fügst du auch Widgets hinzu, verschiebst oder entfernst sie und legst neue Seiten an.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-        }
-
-        SettingsCard {
-            // The way to more widgets sits at the top, next to the title.
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Widgets hinzufügen").font(.headline)
-                    Text("Weitere Widgets und Apps gibt es in Ichiba, dem Markt von Ukishima.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 12)
-                Button { IchibaWindowController.shared.show() } label: {
-                    Label("Ichiba öffnen", systemImage: "storefront")
-                }
-                .buttonStyle(IchibaPillStyle(kind: .neutral, width: nil))
-            }
-            UkishimaWidgetGallery(display: selected, edit: edit)
         }
     }
 }

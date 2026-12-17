@@ -2041,10 +2041,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             window.contentMinSize = NSSize(width: SettingsWindowSupport.minContentWidth,
                                            height: SettingsWindowSupport.minContentHeight)
             let visible = targetScreen?.visibleFrame ?? NSScreen.pointerVisibleFrame
+            // Sizes saved before the wider default would keep the old narrow window: they count once as unset.
+            let widened = UserDefaults.standard.bool(forKey: "settingsWindowWidened")
+            UserDefaults.standard.set(true, forKey: "settingsWindowWidened")
             let size = SettingsWindowSupport.initialContentSize(
-                savedWidth: UserDefaults.standard.double(forKey: DefaultsKey.settingsWindowWidth),
-                savedHeight: UserDefaults.standard.double(forKey: DefaultsKey.settingsWindowHeight),
-                availableHeight: Double(visible.height - 40))
+                savedWidth: widened ? UserDefaults.standard.double(forKey: DefaultsKey.settingsWindowWidth) : 0,
+                savedHeight: widened ? UserDefaults.standard.double(forKey: DefaultsKey.settingsWindowHeight) : 0,
+                availableHeight: Double(visible.height - 40),
+                availableWidth: Double(visible.width - 80))
             window.setContentSize(NSSize(width: size.width, height: size.height))
             window.isReleasedWhenClosed = false
             window.isRestorable = false

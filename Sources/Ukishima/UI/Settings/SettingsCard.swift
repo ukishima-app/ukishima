@@ -73,7 +73,9 @@ struct SettingsRow<Accessory: View>: View {
                 }
             }
             Spacer(minLength: 12)
+            // A setting that turns something on or off is a switch, the same on every page.
             accessory
+                .toggleStyle(.switch)
         }
     }
 

@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.music.cover",
+  "name": "Albumcover",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "music.cover",
+  "data": [
+    "music"
+  ],
+  "dockWidths": [
+    56,
+    56,
+    56
+  ],
+  "dockHeight": 1,
+  "category": "Musik",
+  "description": "Nur das Cover mit einer feinen Fortschrittslinie. Zeigen blendet Abspielen ein.",
+  "preview": [
+    "Albumcover",
+    "Musik",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

@@ -818,6 +818,14 @@ enum UpdateFeatureTests {
                                                                  availableHeight: 1200)
         suite.expect(freshSize.width == 772 && freshSize.height == 838,
                "settings window opens at the tall default when nothing is saved")
+        let wideScreen = SettingsWindowSupport.initialContentSize(savedWidth: 0, savedHeight: 0,
+                                                                  availableHeight: 1200, availableWidth: 1800)
+        suite.expect(wideScreen.width == 1100,
+               "on a wide screen the window opens wide enough for the dock's previews")
+        let narrowScreen = SettingsWindowSupport.initialContentSize(savedWidth: 0, savedHeight: 0,
+                                                                    availableHeight: 1200, availableWidth: 900)
+        suite.expect(narrowScreen.width == 900,
+               "the wide default shrinks to what the screen fits")
         let clampedSize = SettingsWindowSupport.initialContentSize(savedWidth: 0, savedHeight: 0,
                                                                    availableHeight: 700)
         suite.expect(clampedSize.height == 700,

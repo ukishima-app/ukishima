@@ -1,0 +1,25 @@
+{
+  "id": "de.jblab.widgets.monthdots",
+  "name": "Monatsfortschritt",
+  "version": "1.0.0",
+  "kind": "blueprint",
+  "minAppVersion": "0.4.0",
+  "builtIn": "monthdots",
+  "data": [
+    "time"
+  ],
+  "dockWidths": [
+    120,
+    160,
+    210
+  ],
+  "dockHeight": 1,
+  "category": "Kalender",
+  "description": "Der Monat als Punkte, einer pro Tag, mit den Tagen, die noch bleiben.",
+  "preview": [
+    "Monatsfortschritt",
+    "Kalender",
+    "Ichiba"
+  ],
+  "changes": "Erste Version als eigenes Widget aus Ichiba."
+}

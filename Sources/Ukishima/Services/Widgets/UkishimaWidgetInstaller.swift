@@ -173,7 +173,9 @@ enum UkishimaWidgetInstaller {
     nonisolated static func permissionLines(for manifest: UkishimaWidgetManifest) -> [String] {
         // A blueprint has no code and no network: it only shows what Ukishima gives it.
         if manifest.isBlueprint {
-            let names = ["weather": "das Wetter für deinen Ort anzeigen", "time": "die Uhrzeit anzeigen"]
+            let names = ["weather": "das Wetter für deinen Ort anzeigen", "time": "Uhrzeit und Datum anzeigen",
+                         "calendar": "deine Termine anzeigen", "music": "den laufenden Titel anzeigen und steuern",
+                         "system": "Systemwerte anzeigen (CPU, Arbeitsspeicher, Akku, Speicherplatz, Netzwerk)"]
             let lines = (manifest.data ?? []).map { names[$0] ?? "„\($0)“ anzeigen (kennt dieses Ukishima noch nicht)" }
             return lines.isEmpty ? ["nur sich selbst zeigen"] : lines
         }

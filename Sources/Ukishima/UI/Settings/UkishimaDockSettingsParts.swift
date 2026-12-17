@@ -143,45 +143,34 @@ struct UkishimaSizePicture: View {
 struct UkishimaBackgroundPreview: View {
     let look: UkishimaDockDisplay
 
+    /// The same picture as in the tour: the island drawn on washi, the dock in front with this display's look.
     var body: some View {
-        ZStack(alignment: .bottom) {
-            LinearGradient(colors: [Color(red: 0.98, green: 0.62, blue: 0.36), Color(red: 0.55, green: 0.33, blue: 0.85),
-                                    Color(red: 0.16, green: 0.42, blue: 0.86)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            // Shapes behind the bar, so its blur and opacity can be seen.
-            HStack(spacing: 18) {
-                Circle().fill(.white.opacity(0.85)).frame(width: 44)
-                RoundedRectangle(cornerRadius: 8).fill(.black.opacity(0.5)).frame(width: 90, height: 30)
-                Circle().fill(Color(red: 1, green: 0.85, blue: 0.3)).frame(width: 30)
+        GeometryReader { proxy in
+            ZStack {
+                IchibaStyle.washi
+                UkishimaLineArt(art: .tourDock, fill: true)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .clipped()
+                TourDockBar(maxWidth: proxy.size.width - 32, look: look)
+                    .position(x: proxy.size.width / 2, y: proxy.size.height * 0.62)
             }
-            .offset(y: -18)
-            HStack(spacing: 6) {
-                ForEach([Color.blue, .green, .orange], id: \.self) { color in
-                    RoundedRectangle(cornerRadius: 7, style: .continuous).fill(color.gradient).frame(width: 28, height: 28)
-                }
-                Capsule().fill(.white.opacity(0.3)).frame(width: 1.5, height: 22)
-                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(DockMetrics.tile)
-                    .frame(width: 64, height: 28)
-                    .overlay(Text("9:41").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white))
-            }
-            .padding(5)
-            .background { UkishimaDockPreviewBar(look: look) }
-            .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
-            .padding(.bottom, 10)
         }
-        .frame(height: 110)
+        .frame(height: 170)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .environment(\.colorScheme, .light)
         .accessibilityHidden(true)
     }
 }
 
 /// The bar of the preview. A real blur of the preview's own desktop is not
 /// possible inside a window, so the glass is drawn with SwiftUI's material.
-private struct UkishimaDockPreviewBar: View {
+/// The tour draws its dock with it too, so both show the same look live.
+struct UkishimaDockPreviewBar: View {
     let look: UkishimaDockDisplay
+    var cornerRadius: CGFloat = 12
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         if look.usesGlass {
             ZStack {
                 shape.fill(.ultraThinMaterial)
@@ -254,6 +243,9 @@ enum UkishimaWidgetCatalog {
     static func title(_ id: String) -> String {
         let id = UkishimaWidgetID.base(id)
         let base = id.hasPrefix("divider.") ? "divider" : id.hasPrefix("spacer.") ? "spacer" : id
+        // Trenner and Abstand belong to the dock, not to the widgets.
+        if base == "divider" { return "Trenner" }
+        if base == "spacer" { return "Abstand" }
         return entries.first { $0.id == base }?.title ?? id
     }
 
@@ -476,35 +468,14 @@ struct UkishimaWidgetStage: View {
 
 // MARK: - Editor
 
-/// The editor in a sheet, from the dock's settings page.
-struct UkishimaWidgetEditorSheet: View {
-    let id: String
-    let display: String
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                UkishimaWidgetEditor(id: id, display: display).padding(22)
-            }
-            Divider()
-            HStack {
-                Spacer()
-                Button("Fertig") { dismiss() }
-                    .buttonStyle(IchibaPillStyle(kind: .primary, width: IchibaStyle.buttonWidth))
-                    .keyboardShortcut(.defaultAction)
-            }
-            .padding(16)
-        }
-        .frame(width: 560, height: 640)
-    }
-}
-
 /// Where a widget sits and how it looks: display and page, width,
-/// background, accent and its own options. Shared by the dock's settings and Ichiba.
+/// background, accent and its own options. Shared by the dock while it is edited and Ichiba.
 struct UkishimaWidgetEditor: View {
     let id: String
     @State var display: String
+    /// Set from the dock while it is edited: the display is that dock's, and
+    /// place and page come from dragging there, so only "Im Dock" stays, while the widget is not in it.
+    var inDock = false
     @ObservedObject private var settings = UkishimaDockSettings.shared
 
     private var style: UkishimaWidgetStyle { settings.style(of: id, on: display) }
@@ -524,8 +495,9 @@ struct UkishimaWidgetEditor: View {
             }
             UkishimaWidgetStage(id: id, icon: 72, height: 124, display: display)
 
+            if !inDock || !look.widgets.contains(id) {
             SettingsCard(title: "Platz") {
-                if NSScreen.screens.count > 1 {
+                if NSScreen.screens.count > 1, !inDock {
                     SettingsRow(symbol: "display", title: "Bildschirm") {
                         Picker("Bildschirm", selection: $display) {
                             ForEach(Array(NSScreen.screens.enumerated()), id: \.offset) { _, screen in
@@ -541,6 +513,7 @@ struct UkishimaWidgetEditor: View {
                                                     set: { on in if on != look.widgets.contains(id) { settings.toggleWidget(id, on: display) } }))
                         .labelsHidden()
                 }
+                if !inDock {
                 SettingsRow(symbol: "rectangle.split.3x1", title: "Seite",
                             caption: "Weitere Seiten erreichst du im Dock durch Wischen.") {
                     Picker("Seite", selection: pageBinding) {
@@ -549,6 +522,8 @@ struct UkishimaWidgetEditor: View {
                     }
                     .labelsHidden().fixedSize()
                 }
+                }
+            }
             }
 
             if multipleScreens {
